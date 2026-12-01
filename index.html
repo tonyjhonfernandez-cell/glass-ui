@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Glass UI — Catálogo Interactivo</title>
-  <script src="./glass-ui.js?v=5" defer></script>
+  <script src="./glass-ui.js?v=6" defer></script>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -112,6 +112,13 @@
     <section class="card"><h2>theme="dark"</h2><glass-product-card theme="dark" title="Auriculares Inalámbricos Pro" subtitle="Audio" price="S/ 699" cta="Comprar"></glass-product-card></section>
   </main>
 
+  <section class="card" style="width:100%;max-width:920px;gap:28px;padding:32px 16px;overflow:hidden">
+    <h2>&lt;market-pill-nav&gt;</h2>
+    <market-pill-nav variant="dark-wave" active="inicio"></market-pill-nav>
+    <market-pill-nav variant="vibrant" accent="#ff6a00" active="ofertas"></market-pill-nav>
+    <market-pill-nav variant="light" layout="mobile" accent="#10b981" active="pedidos"></market-pill-nav>
+  </section>
+
   <div class="log" id="eventLog">Interactúa con cualquier componente para ver sus eventos...</div>
 
   <script>
@@ -124,6 +131,8 @@
     document.addEventListener('add-to-cart', (e) => { log.textContent = `[evento: add-to-cart] title = "${e.detail.title}", price = "${e.detail.price}"`; });
     document.addEventListener('favorite', (e) => { log.textContent = `[evento: favorite] title = "${e.detail.title}", active = ${e.detail.active}`; });
     document.addEventListener('market-click', (e) => { log.textContent = `[evento: market-click] active = ${e.detail.active}, count = ${e.detail.count}`; });
+    document.addEventListener('nav-change', (e) => { log.textContent = `[evento: nav-change] id = "${e.detail.id}", index = ${e.detail.index}`; });
+    document.addEventListener('brand-click', (e) => { log.textContent = `[evento: brand-click] variant = "${e.detail.variant}", active = "${e.detail.active}"`; });
     document.addEventListener('confirm', (e) => {
       log.textContent = `[evento: confirm] mode = "${e.detail.mode}", label = "${e.detail.label}"`;
     });

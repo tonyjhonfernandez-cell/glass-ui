@@ -2591,3 +2591,741 @@ if (!customElements.get('market-tactile-icon')) {
   customElements.define('market-tactile-icon', MarketTactileIcon);
 }
 })();
+
+/* ===== División Shop: <market-pill-nav> ===== */
+(() => {
+/* =========================================================================
+ * <market-pill-nav> — Barra de Pestañas Flotante Editorial (Shadow DOM)
+ * Atributos:
+ *   variant="dark-wave|vibrant|light"  -> estilo visual
+ *   layout="desktop|mobile"            -> proporción PC o dock móvil
+ *   accent="#e11d38"                   -> color de acento dinámico (hex)
+ *   active="inicio"                    -> id de la pestaña activa
+ *   items="id:Label:icon:notify|..."   -> formato pipes o JSON array
+ * Eventos:
+ *   "nav-change"  -> e.detail = { id, label, index }
+ *   "brand-click" -> e.detail = { variant, active }
+ * ========================================================================= */
+class MarketPillNav extends HTMLElement {
+  static get observedAttributes() {
+    return ['variant', 'layout', 'accent', 'active', 'items'];
+  }
+
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+    this._rendered = false;
+    this._items = [];
+    this._audioCtx = null;
+    this._resizeObserver = null;
+
+    // Estado de animación suave para la onda SVG (dark-wave)
+    this._waveRaf = null;
+    this._currentCx = null;
+    this._targetCx = null;
+    this._uid = 'mpn-' + Math.random().toString(36).slice(2, 9);
+  }
+
+  connectedCallback() {
+    if (!this._rendered) {
+      this._render();
+      this._rendered = true;
+    }
+    this._syncAll();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      this._resizeObserver = new ResizeObserver(() => this._syncGeometry(false));
+      this._resizeObserver.observe(this._pill);
+    }
+  }
+
+  disconnectedCallback() {
+    cancelAnimationFrame(this._waveRaf);
+    if (this._resizeObserver) this._resizeObserver.disconnect();
+  }
+
+  attributeChangedCallback(name, oldVal, newVal) {
+    if (!this._rendered || oldVal === newVal) return;
+    if (name === 'items') {
+      this._buildTabs();
+      this._syncGeometry(false);
+    } else if (name === 'active') {
+      this._updateActiveTab(true);
+    } else if (name === 'accent') {
+      this._syncAccent();
+    } else if (name === 'variant' || name === 'layout') {
+      this._syncModeAttributes();
+      requestAnimationFrame(() => this._syncGeometry(false));
+    }
+  }
+
+  _hexToRgb(hex) {
+    const clean = (hex || '#e11d38').trim().replace('#', '');
+    const full = clean.length === 3
+      ? clean.split('').map((c) => c + c).join('')
+      : clean.padEnd(6, '0').slice(0, 6);
+    const num = parseInt(full, 16);
+    if (Number.isNaN(num)) return '225, 29, 56';
+    return `${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}`;
+  }
+
+  _parseItems(raw) {
+    if (!raw || !raw.trim()) {
+      return [
+        { id: 'inicio', label: 'Inicio', icon: 'home', notify: false },
+        { id: 'buscar', label: 'Buscar', icon: 'search', notify: false },
+        { id: 'ofertas', label: 'Ofertas', icon: 'plus', notify: false },
+        { id: 'pedidos', label: 'Pedidos', icon: 'bag', notify: true },
+        { id: 'guardados', label: 'Guardados', icon: 'user', notify: false }
+      ];
+    }
+
+    const trimmed = raw.trim();
+    if (trimmed.startsWith('[')) {
+      try {
+        const arr = JSON.parse(trimmed);
+        if (Array.isArray(arr) && arr.length) {
+          return arr.map((it) => ({
+            id: String(it.id || ''),
+            label: String(it.label || it.id || ''),
+            icon: String(it.icon || 'home'),
+            notify: Boolean(it.notify)
+          }));
+        }
+      } catch (_) {}
+    }
+
+    return trimmed
+      .split('|')
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .map((part) => {
+        const [id = '', label = '', icon = 'home', notify = ''] = part.split(':');
+        return {
+          id: id.trim(),
+          label: (label || id).trim(),
+          icon: (icon || 'home').trim(),
+          notify: notify === '1' || notify === 'true'
+        };
+      });
+  }
+
+  _getTabIcon(name, filled) {
+    if (name === 'home') {
+      return filled
+        ? '<path fill="currentColor" stroke="none" d="M12 3.1c.5 0 1 .2 1.4.5l7.1 6c.6.5.9 1.2.9 2v7.8c0 1.2-1 2.1-2.1 2.1h-4.4a1 1 0 0 1-1-1v-4.7a1.9 1.9 0 0 0-3.8 0v4.7a1 1 0 0 1-1 1H4.7c-1.2 0-2.1-.9-2.1-2.1v-7.8c0-.8.3-1.5.9-2l7.1-6c.4-.3.9-.5 1.4-.5z"/>'
+        : '<path d="M3.5 10.6L12 3.5l8.5 7.1"/><path d="M5.5 9.6v9.8a1.6 1.6 0 0 0 1.6 1.6h9.8a1.6 1.6 0 0 0 1.6-1.6V9.6"/><path d="M9.8 21v-5.6a2.2 2.2 0 0 1 4.4 0V21"/>';
+    }
+    if (name === 'search') {
+      return filled
+        ? '<circle cx="10.8" cy="10.8" r="6.8" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="2.2"/><line x1="16" y1="16" x2="20.6" y2="20.6" stroke="currentColor" stroke-width="2.6"/>'
+        : '<circle cx="10.8" cy="10.8" r="6.8"/><line x1="16" y1="16" x2="20.5" y2="20.5"/>';
+    }
+    if (name === 'plus' || name === 'spark') {
+      return filled
+        ? '<circle cx="12" cy="12" r="9.2" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.8"/><line x1="12" y1="7.5" x2="12" y2="16.5" stroke="currentColor" stroke-width="2.3"/><line x1="7.5" y1="12" x2="16.5" y2="12" stroke="currentColor" stroke-width="2.3"/>'
+        : '<line x1="12" y1="5.5" x2="12" y2="18.5"/><line x1="5.5" y1="12" x2="18.5" y2="12"/>';
+    }
+    if (name === 'bag' || name === 'inbox') {
+      return filled
+        ? '<path fill="currentColor" stroke="none" d="M7.2 7V6a4.8 4.8 0 0 1 9.6 0v1h2.4a1.6 1.6 0 0 1 1.6 1.7l-.8 10.7A2.6 2.6 0 0 1 17.4 22H6.6A2.6 2.6 0 0 1 4 19.4L3.2 8.7A1.6 1.6 0 0 1 4.8 7h2.4zm1.8 0h6V6a3 3 0 0 0-6 0v1z"/>'
+        : '<path d="M6.5 7.5h11l.9 11.4a2 2 0 0 1-2 2.1H7.6a2 2 0 0 1-2-2.1l.9-11.4z"/><path d="M9 7.5V6a3 3 0 0 1 6 0v1.5"/>';
+    }
+    // user / bookmark
+    return filled
+      ? '<circle cx="12" cy="8" r="4" fill="currentColor" stroke="none"/><path fill="currentColor" stroke="none" d="M4.6 19.6c0-3.4 3.3-5.8 7.4-5.8s7.4 2.4 7.4 5.8c0 .8-.6 1.4-1.4 1.4H6c-.8 0-1.4-.6-1.4-1.4z"/>'
+      : '<circle cx="12" cy="8" r="3.8"/><path d="M5 20c.6-3.4 3.4-5.4 7-5.4s6.4 2 7 5.4"/>';
+  }
+
+  _playTick() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!this._audioCtx) this._audioCtx = new Ctx();
+      if (this._audioCtx.state === 'suspended') this._audioCtx.resume();
+
+      const now = this._audioCtx.currentTime;
+      const osc = this._audioCtx.createOscillator();
+      const gain = this._audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(290, now + 0.032);
+      gain.gain.setValueAtTime(0.032, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.036);
+      osc.connect(gain);
+      gain.connect(this._audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.04);
+    } catch (_) {}
+  }
+
+  _render() {
+    const gradId = `${this._uid}-wave-grad`;
+
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host {
+          display: block;
+          width: 100%;
+          max-width: 604px;
+          font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+          user-select: none;
+          -webkit-user-select: none;
+          -webkit-tap-highlight-color: transparent;
+          --accent: #e11d38;
+          --accent-rgb: 225, 29, 56;
+        }
+
+        :host([layout="mobile"]) {
+          max-width: 348px;
+        }
+
+        .pill {
+          position: relative;
+          width: 100%;
+          height: 82px;
+          border-radius: 999px;
+          padding: 0 22px 0 13px;
+          box-sizing: border-box;
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          overflow: hidden;
+          transition:
+            background 0.32s ease,
+            box-shadow 0.32s ease,
+            height 0.28s ease,
+            padding 0.28s ease;
+        }
+
+        .pill[data-layout="mobile"] {
+          height: 68px;
+          padding: 0 10px;
+          gap: 0;
+        }
+
+        /* ==============================================================
+           VARIANTE 1: LIGHT (BLANCO EDITORIAL LIMPIO)
+           ============================================================== */
+        .pill[data-variant="light"] {
+          background: #ffffff;
+          border: 1px solid rgba(24, 24, 27, 0.045);
+          box-shadow:
+            0 22px 44px -16px rgba(24, 24, 27, 0.14),
+            0 4px 12px -4px rgba(24, 24, 27, 0.06);
+          --brand-bg: var(--accent);
+          --brand-fg: #ffffff;
+          --brand-shadow: 0 8px 18px -6px rgba(var(--accent-rgb), 0.55);
+          --tab-fg: #52525b;
+          --tab-active-fg: var(--accent);
+          --dot-bg: var(--accent);
+          --notify-bg: var(--accent);
+          --notify-ring: #ffffff;
+          --slider-bg: rgba(var(--accent-rgb), 0.09);
+          --slider-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.12);
+        }
+
+        /* ==============================================================
+           VARIANTE 2: VIBRANT (SÓLIDO VIBRANTE ESCULPIDO)
+           ============================================================== */
+        .pill[data-variant="vibrant"] {
+          background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(0, 0, 0, 0.08) 100%), var(--accent);
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          box-shadow:
+            0 24px 46px -14px rgba(var(--accent-rgb), 0.45),
+            0 6px 14px -4px rgba(0, 0, 0, 0.14),
+            inset 0 1px 0 rgba(255, 255, 255, 0.25);
+          --brand-bg: #ffffff;
+          --brand-fg: var(--accent);
+          --brand-shadow: 0 8px 18px -6px rgba(0, 0, 0, 0.22);
+          --tab-fg: rgba(255, 255, 255, 0.78);
+          --tab-active-fg: #ffffff;
+          --dot-bg: #ffffff;
+          --notify-bg: #ffffff;
+          --notify-ring: var(--accent);
+          --slider-bg: rgba(255, 255, 255, 0.18);
+          --slider-shadow:
+            0 8px 20px -6px rgba(0, 0, 0, 0.22),
+            inset 0 1px 0 rgba(255, 255, 255, 0.34);
+        }
+
+        /* ==============================================================
+           VARIANTE 3: DARK-WAVE (OSCURO CON ONDA CURVA CONTINUA)
+           ============================================================== */
+        .pill[data-variant="dark-wave"] {
+          background: linear-gradient(180deg, #212126 0%, #17171b 100%);
+          border: 1px solid rgba(255, 255, 255, 0.06);
+          box-shadow:
+            0 26px 50px -14px rgba(0, 0, 0, 0.48),
+            0 6px 16px -4px rgba(0, 0, 0, 0.32),
+            inset 0 1px 0 rgba(255, 255, 255, 0.09);
+          --brand-bg: linear-gradient(145deg, #27272d 0%, #17171b 100%);
+          --brand-fg: var(--accent);
+          --brand-shadow:
+            0 6px 14px rgba(0, 0, 0, 0.55),
+            inset 0 1px 1px rgba(255, 255, 255, 0.12),
+            inset 0 -3px 6px rgba(0, 0, 0, 0.55);
+          --tab-fg: #8d8d97;
+          --tab-active-fg: var(--accent);
+          --dot-bg: var(--accent);
+          --notify-bg: var(--accent);
+          --notify-ring: #1b1b20;
+          --slider-bg: transparent;
+          --slider-shadow: none;
+        }
+
+        /* ==============================================================
+           BOTÓN CIRCULAR DE MARCA (IZQUIERDA)
+           ============================================================== */
+        .brand-btn {
+          position: relative;
+          z-index: 3;
+          width: 56px;
+          height: 56px;
+          border-radius: 50%;
+          border: none;
+          padding: 0;
+          flex-shrink: 0;
+          cursor: pointer;
+          outline: none;
+          display: grid;
+          place-items: center;
+          background: var(--brand-bg);
+          color: var(--brand-fg);
+          box-shadow: var(--brand-shadow);
+          transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background 0.3s ease, color 0.3s ease;
+        }
+
+        .brand-btn:hover {
+          transform: scale(1.05);
+        }
+
+        .brand-btn:active {
+          transform: scale(0.94);
+        }
+
+        .brand-btn:focus-visible {
+          box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.75);
+        }
+
+        .pill[data-layout="mobile"] .brand-btn {
+          display: none;
+        }
+
+        .brand-svg {
+          width: 24px;
+          height: 24px;
+          fill: currentColor;
+        }
+
+        /* ==============================================================
+           INDICADOR DESLIZANTE (LIGHT Y VIBRANT) + ONDA SVG (DARK-WAVE)
+           ============================================================== */
+        .slider-bg {
+          position: absolute;
+          top: 9px;
+          bottom: 9px;
+          left: 0;
+          width: 0;
+          border-radius: 20px;
+          background: var(--slider-bg);
+          box-shadow: var(--slider-shadow);
+          pointer-events: none;
+          z-index: 1;
+          opacity: 0;
+          will-change: transform, width;
+        }
+
+        .pill[data-layout="mobile"] .slider-bg {
+          top: 7px;
+          bottom: 7px;
+          border-radius: 18px;
+        }
+
+        .slider-bg.is-animated {
+          transition:
+            transform 0.38s cubic-bezier(0.32, 1.2, 0.56, 1),
+            width 0.38s cubic-bezier(0.32, 1.2, 0.56, 1),
+            opacity 0.2s ease;
+        }
+
+        .pill[data-variant="dark-wave"] .slider-bg {
+          display: none;
+        }
+
+        /* Capa SVG para la onda continua de dark-wave */
+        .wave-svg {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          pointer-events: none;
+          z-index: 2;
+          display: none;
+          overflow: visible;
+        }
+
+        .pill[data-variant="dark-wave"] .wave-svg {
+          display: block;
+        }
+
+        .wave-glow {
+          fill: none;
+          stroke: var(--accent);
+          stroke-width: 5;
+          stroke-linecap: round;
+          opacity: 0.28;
+          filter: blur(4px);
+        }
+
+        .wave-line {
+          fill: none;
+          stroke: url(#${gradId});
+          stroke-width: 2.2;
+          stroke-linecap: round;
+        }
+
+        /* ==============================================================
+           CONTENEDOR DE PESTAÑAS
+           ============================================================== */
+        .tabs {
+          position: relative;
+          z-index: 3;
+          flex: 1;
+          height: 100%;
+          display: grid;
+          grid-template-columns: repeat(5, minmax(0, 1fr));
+          align-items: center;
+        }
+
+        .tab {
+          position: relative;
+          height: 100%;
+          border: none;
+          background: transparent;
+          color: var(--tab-fg);
+          font-family: inherit;
+          padding: 0 4px;
+          cursor: pointer;
+          outline: none;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 4px;
+          transition: color 0.25s ease, transform 0.16s ease;
+        }
+
+        .tab:active {
+          transform: scale(0.94);
+        }
+
+        .tab:focus-visible {
+          box-shadow: inset 0 0 0 2px rgba(var(--accent-rgb), 0.55);
+          border-radius: 16px;
+        }
+
+        .tab[aria-current="page"] {
+          color: var(--tab-active-fg);
+        }
+
+        .pill[data-variant="dark-wave"] .tab[aria-current="page"] .tab-label {
+          color: #ffffff;
+        }
+
+        .icon-wrap {
+          position: relative;
+          width: 22px;
+          height: 22px;
+          display: grid;
+          place-items: center;
+          transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .tab[aria-current="page"] .icon-wrap {
+          transform: translateY(-1.5px) scale(1.06);
+        }
+
+        .tab-svg {
+          width: 21px;
+          height: 21px;
+          fill: none;
+          stroke: currentColor;
+          stroke-width: 1.85;
+          stroke-linecap: round;
+          stroke-linejoin: round;
+        }
+
+        .pill[data-layout="mobile"] .tab-svg {
+          width: 20px;
+          height: 20px;
+        }
+
+        .tab-label {
+          font-size: 11px;
+          font-weight: 600;
+          letter-spacing: 0.01em;
+          line-height: 1;
+          white-space: nowrap;
+          transition: color 0.25s ease;
+        }
+
+        .pill[data-layout="mobile"] .tab-label {
+          font-size: 10px;
+        }
+
+        /* Punto activo sutil debajo del texto */
+        .active-dot {
+          width: 4.5px;
+          height: 4.5px;
+          border-radius: 50%;
+          background: var(--dot-bg);
+          opacity: 0;
+          transform: scale(0);
+          transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .tab[aria-current="page"] .active-dot {
+          opacity: 1;
+          transform: scale(1);
+        }
+
+        .pill[data-variant="dark-wave"] .tab[aria-current="page"] .active-dot {
+          box-shadow: 0 0 7px var(--accent);
+        }
+
+        /* Punto de notificación (badge dot) */
+        .notify-dot {
+          position: absolute;
+          top: -2px;
+          right: -3px;
+          width: 7.5px;
+          height: 7.5px;
+          border-radius: 50%;
+          background: var(--notify-bg);
+          box-shadow: 0 0 0 2px var(--notify-ring);
+          animation: notifyPulse 2.4s ease-in-out infinite;
+        }
+
+        @keyframes notifyPulse {
+          0%, 100% { transform: scale(1); opacity: 1; }
+          50% { transform: scale(1.22); opacity: 0.85; }
+        }
+      </style>
+
+      <nav class="pill" data-variant="dark-wave" data-layout="desktop" aria-label="Navegación principal">
+        <!-- Indicador deslizante para light y vibrant -->
+        <span class="slider-bg" aria-hidden="true"></span>
+
+        <!-- Onda SVG continua para dark-wave -->
+        <svg class="wave-svg" aria-hidden="true">
+          <defs>
+            <linearGradient id="${gradId}" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" style="stop-color: var(--accent)" stop-opacity="0.12" />
+              <stop offset="12%" style="stop-color: var(--accent)" stop-opacity="0.95" />
+              <stop offset="88%" style="stop-color: var(--accent)" stop-opacity="0.95" />
+              <stop offset="100%" style="stop-color: var(--accent)" stop-opacity="0.12" />
+            </linearGradient>
+          </defs>
+          <path class="wave-glow" d=""></path>
+          <path class="wave-line" d=""></path>
+        </svg>
+
+        <!-- Botón circular de marca -->
+        <button class="brand-btn" type="button" aria-label="Ir al inicio de la tienda">
+          <svg class="brand-svg" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4.5 4h15a1 1 0 0 1 .96.73l1.2 4.2a2.7 2.7 0 0 1-2.6 3.45 2.68 2.68 0 0 1-2.06-.96 2.68 2.68 0 0 1-4.12 0 2.68 2.68 0 0 1-4.12 0 2.68 2.68 0 0 1-2.06.96 2.7 2.7 0 0 1-2.6-3.45l1.2-4.2A1 1 0 0 1 4.5 4zM5.5 13.8h13v5a2 2 0 0 1-2 2h-3.2v-4.2a1.3 1.3 0 0 0-2.6 0v4.2H7.5a2 2 0 0 1-2-2v-5z"/>
+          </svg>
+        </button>
+
+        <!-- Pestañas -->
+        <div class="tabs" role="tablist"></div>
+      </nav>
+    `;
+
+    this._pill = this.shadowRoot.querySelector('.pill');
+    this._slider = this.shadowRoot.querySelector('.slider-bg');
+    this._waveSvg = this.shadowRoot.querySelector('.wave-svg');
+    this._waveGlow = this.shadowRoot.querySelector('.wave-glow');
+    this._waveLine = this.shadowRoot.querySelector('.wave-line');
+    this._brandBtn = this.shadowRoot.querySelector('.brand-btn');
+    this._tabsWrap = this.shadowRoot.querySelector('.tabs');
+
+    this._brandBtn.addEventListener('click', () => {
+      this._playTick();
+      this.dispatchEvent(new CustomEvent('brand-click', {
+        detail: {
+          variant: this.getAttribute('variant') || 'dark-wave',
+          active: this.getAttribute('active') || ''
+        },
+        bubbles: true,
+        composed: true
+      }));
+    });
+  }
+
+  _syncAll() {
+    this._syncAccent();
+    this._syncModeAttributes();
+    this._buildTabs();
+    requestAnimationFrame(() => this._syncGeometry(false));
+  }
+
+  _syncAccent() {
+    const hex = this.getAttribute('accent') || '#e11d38';
+    this.style.setProperty('--accent', hex);
+    this.style.setProperty('--accent-rgb', this._hexToRgb(hex));
+  }
+
+  _syncModeAttributes() {
+    const v = this.getAttribute('variant') || 'dark-wave';
+    const validVariant = ['dark-wave', 'vibrant', 'light'].includes(v) ? v : 'dark-wave';
+    const layout = this.getAttribute('layout') === 'mobile' ? 'mobile' : 'desktop';
+    this._pill.setAttribute('data-variant', validVariant);
+    this._pill.setAttribute('data-layout', layout);
+  }
+
+  _buildTabs() {
+    this._items = this._parseItems(this.getAttribute('items'));
+    this._tabsWrap.style.gridTemplateColumns = `repeat(${this._items.length}, minmax(0, 1fr))`;
+    this._tabsWrap.innerHTML = '';
+
+    const activeId = this.getAttribute('active') || (this._items[0] && this._items[0].id) || '';
+
+    this._items.forEach((item, index) => {
+      const isCurrent = item.id === activeId;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tab';
+      btn.dataset.id = item.id;
+      btn.dataset.icon = item.icon;
+      btn.dataset.index = String(index);
+      if (isCurrent) btn.setAttribute('aria-current', 'page');
+
+      btn.innerHTML = `
+        <span class="icon-wrap">
+          <svg class="tab-svg" viewBox="0 0 24 24" aria-hidden="true">${this._getTabIcon(item.icon, isCurrent)}</svg>
+          ${item.notify ? '<span class="notify-dot" aria-hidden="true"></span>' : ''}
+        </span>
+        <span class="tab-label">${item.label}</span>
+        <span class="active-dot" aria-hidden="true"></span>
+      `;
+
+      btn.addEventListener('click', () => {
+        this._playTick();
+        if (this.getAttribute('active') !== item.id) {
+          this.setAttribute('active', item.id);
+        } else {
+          this._updateActiveTab(true);
+        }
+
+        this.dispatchEvent(new CustomEvent('nav-change', {
+          detail: { id: item.id, label: item.label, index },
+          bubbles: true,
+          composed: true
+        }));
+      });
+
+      this._tabsWrap.appendChild(btn);
+    });
+  }
+
+  _updateActiveTab(animate) {
+    const activeId = this.getAttribute('active') || (this._items[0] && this._items[0].id) || '';
+    const buttons = this._tabsWrap.querySelectorAll('.tab');
+
+    buttons.forEach((btn) => {
+      const isCurrent = btn.dataset.id === activeId;
+      if (isCurrent) btn.setAttribute('aria-current', 'page');
+      else btn.removeAttribute('aria-current');
+
+      const svg = btn.querySelector('.tab-svg');
+      if (svg) svg.innerHTML = this._getTabIcon(btn.dataset.icon, isCurrent);
+    });
+
+    this._syncGeometry(animate);
+  }
+
+  _syncGeometry(animate) {
+    const activeBtn = this._tabsWrap.querySelector('.tab[aria-current="page"]') || this._tabsWrap.querySelector('.tab');
+    if (!activeBtn) return;
+
+    const pillRect = this._pill.getBoundingClientRect();
+    const btnRect = activeBtn.getBoundingClientRect();
+    if (!pillRect.width || !btnRect.width) return;
+
+    const relLeft = btnRect.left - pillRect.left;
+    const centerX = relLeft + btnRect.width / 2;
+
+    // 1. Posicionar tarjeta deslizante (light / vibrant)
+    const padX = this._pill.getAttribute('data-layout') === 'mobile' ? 4 : 8;
+    const sliderW = Math.max(44, btnRect.width - padX * 2);
+    const sliderX = relLeft + (btnRect.width - sliderW) / 2;
+
+    this._slider.classList.toggle('is-animated', Boolean(animate));
+    this._slider.style.width = `${sliderW.toFixed(1)}px`;
+    this._slider.style.transform = `translateX(${sliderX.toFixed(1)}px)`;
+    this._slider.style.opacity = '1';
+
+    // 2. Actualizar vista SVG y animar onda continua (dark-wave)
+    this._waveSvg.setAttribute('viewBox', `0 0 ${pillRect.width} ${pillRect.height}`);
+    this._targetCx = centerX;
+
+    if (!animate || this._currentCx === null) {
+      cancelAnimationFrame(this._waveRaf);
+      this._currentCx = centerX;
+      this._drawWave(pillRect.width, pillRect.height, centerX, btnRect.width);
+    } else {
+      this._animateWave(pillRect.width, pillRect.height, btnRect.width);
+    }
+  }
+
+  _animateWave(width, height, tabWidth) {
+    cancelAnimationFrame(this._waveRaf);
+    const step = () => {
+      const diff = this._targetCx - this._currentCx;
+      if (Math.abs(diff) < 0.35) {
+        this._currentCx = this._targetCx;
+        this._drawWave(width, height, this._currentCx, tabWidth);
+        return;
+      }
+      this._currentCx += diff * 0.22;
+      this._drawWave(width, height, this._currentCx, tabWidth);
+      this._waveRaf = requestAnimationFrame(step);
+    };
+    this._waveRaf = requestAnimationFrame(step);
+  }
+
+  _drawWave(W, H, cx, tabWidth) {
+    const isMobile = this._pill.getAttribute('data-layout') === 'mobile';
+    const startX = isMobile ? 16 : 68;
+    const endX = W - 20;
+    const baseY = H - 5.5;
+    const topY = 5.5;
+
+    const halfArch = Math.min(tabWidth * 0.62, isMobile ? 42 : 54);
+    const leftFoot = Math.max(startX + 2, cx - halfArch);
+    const rightFoot = Math.min(endX - 2, cx + halfArch);
+
+    const c1x = leftFoot + (cx - leftFoot) * 0.48;
+    const c2x = leftFoot + (cx - leftFoot) * 0.36;
+    const c3x = cx + (rightFoot - cx) * 0.64;
+    const c4x = cx + (rightFoot - cx) * 0.52;
+
+    const d = [
+      `M ${startX.toFixed(1)} ${baseY.toFixed(1)}`,
+      `L ${leftFoot.toFixed(1)} ${baseY.toFixed(1)}`,
+      `C ${c1x.toFixed(1)} ${baseY.toFixed(1)}, ${c2x.toFixed(1)} ${topY.toFixed(1)}, ${cx.toFixed(1)} ${topY.toFixed(1)}`,
+      `C ${c3x.toFixed(1)} ${topY.toFixed(1)}, ${c4x.toFixed(1)} ${baseY.toFixed(1)}, ${rightFoot.toFixed(1)} ${baseY.toFixed(1)}`,
+      `L ${endX.toFixed(1)} ${baseY.toFixed(1)}`
+    ].join(' ');
+
+    this._waveGlow.setAttribute('d', d);
+    this._waveLine.setAttribute('d', d);
+  }
+}
+
+if (!customElements.get('market-pill-nav')) {
+  customElements.define('market-pill-nav', MarketPillNav);
+}
+})();
