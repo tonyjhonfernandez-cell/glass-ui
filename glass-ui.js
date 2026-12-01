@@ -706,3 +706,779 @@
   if (!customElements.get('glass-toggle')) customElements.define('glass-toggle', GlassToggle);
   if (!customElements.get('glass-hold-btn')) customElements.define('glass-hold-btn', GlassHoldBtn);
 })();
+/* ===== <glass-progress-btn> ===== */
+(() => {
+      // Motor de audio táctil ligero (Web Audio API, sin archivos externos)
+      let sharedAudioCtx = null;
+
+      function getAudioContext() {
+        try {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return null;
+          if (!sharedAudioCtx) sharedAudioCtx = new Ctx();
+          if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
+          return sharedAudioCtx;
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function playStartSound() {
+        const ctx = getAudioContext();
+        if (!ctx) return;
+        try {
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(340, now);
+          osc.frequency.exponentialRampToValueAtTime(520, now + 0.065);
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(0.045, now + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.075);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.08);
+        } catch (_) {}
+      }
+
+      function playCompleteSound() {
+        const ctx = getAudioContext();
+        if (!ctx) return;
+        try {
+          const now = ctx.currentTime;
+          const notes = [523.25, 659.25, 783.99]; // Acorde limpio C5-E5-G5
+          notes.forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            const t = now + idx * 0.055;
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, t);
+            gain.gain.setValueAtTime(0.0001, t);
+            gain.gain.linearRampToValueAtTime(0.05, t + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.36);
+          });
+        } catch (_) {}
+      }
+
+      /* =======================================================================
+       * <glass-progress-btn> — Botón de Descarga / Carga animado (Shadow DOM)
+       * Atributos:
+       *   label="DESCARGAR", loading-label="CARGANDO", done-label="COMPLETADO",
+       *   icon="download|upload|sync", mode="primary|success|info",
+       *   duration="2200", manual, disabled
+       * Métodos públicos:
+       *   setProgress(0..100)
+       * Eventos:
+       *   "start"    -> e.detail = { mode, label, icon }
+       *   "complete" -> e.detail = { mode, label, icon }
+       * ======================================================================= */
+      class GlassProgressBtn extends HTMLElement {
+        static get observedAttributes() {
+          return ['label', 'loading-label', 'done-label', 'icon', 'mode', 'duration', 'manual', 'disabled'];
+        }
+
+        constructor() {
+          super();
+          this.attachShadow({ mode: 'open' });
+          this._rendered = false;
+          this._state = 'idle'; // 'idle' | 'loading' | 'done'
+          this._progress = 0;   // 0..100
+          this._raf = null;
+          this._resetTimer = null;
+          this._compressTimer = null;
+          this._startTime = 0;
+        }
+
+        connectedCallback() {
+          if (!this._rendered) {
+            this._render();
+            this._rendered = true;
+          }
+          this._syncAttributes();
+        }
+
+        disconnectedCallback() {
+          cancelAnimationFrame(this._raf);
+          clearTimeout(this._resetTimer);
+          clearTimeout(this._compressTimer);
+        }
+
+        attributeChangedCallback() {
+          if (this._rendered) this._syncAttributes();
+        }
+
+        /**
+         * Permite controlar el progreso externamente (0 a 100),
+         * ideal cuando se usa el atributo `manual` con descargas o subidas reales.
+         */
+        setProgress(value) {
+          const num = Math.max(0, Math.min(100, Number(value) || 0));
+          clearTimeout(this._resetTimer);
+          cancelAnimationFrame(this._raf);
+
+          if (num <= 0 && this._state !== 'loading') {
+            this._resetToIdle();
+            return;
+          }
+
+          if (this._state === 'idle') {
+            this._enterLoadingState(false);
+          }
+
+          this._progress = num;
+          this._applyProgressUI(num);
+
+          if (num >= 100 && this._state !== 'done') {
+            this._complete();
+          }
+        }
+
+        _getPalette(mode) {
+          if (mode === 'success') {
+            return { hex: '#10b981', light: '#6ee7b7', deep: '#064e3b', rgb: '16, 185, 129', lightRgb: '110, 231, 183' };
+          }
+          if (mode === 'info') {
+            return { hex: '#00d2ff', light: '#7dd3fc', deep: '#083344', rgb: '0, 210, 255', lightRgb: '125, 211, 252' };
+          }
+          return { hex: '#ff6a00', light: '#ffaa5c', deep: '#6b2100', rgb: '255, 106, 0', lightRgb: '255, 170, 92' };
+        }
+
+        _getIconMarkup(iconName) {
+          if (iconName === 'upload') {
+            return `
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline class="arrow-part" points="17 8 12 3 7 8"></polyline>
+              <line class="arrow-part" x1="12" y1="3" x2="12" y2="15"></line>
+            `;
+          }
+          if (iconName === 'sync') {
+            return `
+              <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+              <path d="M3 3v5h5"></path>
+              <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path>
+              <path d="M16 16h5v5"></path>
+            `;
+          }
+          // Default: download
+          return `
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline class="arrow-part" points="7 10 12 15 17 10"></polyline>
+            <line class="arrow-part" x1="12" y1="15" x2="12" y2="3"></line>
+          `;
+        }
+
+        _render() {
+          const dots = Array.from({ length: 15 }, () => `<span class="dot"></span>`).join('');
+
+          this.shadowRoot.innerHTML = `
+            <style>
+              :host {
+                display: inline-block;
+                vertical-align: middle;
+                user-select: none;
+                -webkit-user-select: none;
+                -webkit-tap-highlight-color: transparent;
+                --accent: #ff6a00;
+                --accent-light: #ffaa5c;
+                --accent-deep: #6b2100;
+                --accent-rgb: 255, 106, 0;
+                --accent-light-rgb: 255, 170, 92;
+                --p: 0;
+              }
+
+              .btn {
+                position: relative;
+                width: 292px;
+                max-width: 90vw;
+                height: 78px;
+                border-radius: 999px;
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                background: linear-gradient(180deg, #0b0b0e 0%, #141419 100%);
+                box-shadow:
+                  inset 0 6px 14px rgba(0, 0, 0, 0.88),
+                  inset 0 -2px 6px rgba(255, 255, 255, 0.04),
+                  0 14px 32px rgba(0, 0, 0, 0.65),
+                  0 0 calc(16px + var(--p) * 20px) rgba(var(--accent-rgb), calc(0.06 + var(--p) * 0.24));
+                padding: 7px 7px 7px 24px;
+                box-sizing: border-box;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                cursor: pointer;
+                outline: none;
+                overflow: hidden;
+                font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+                transition:
+                  transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+                  border-color 0.3s ease,
+                  box-shadow 0.3s ease;
+              }
+
+              .btn:hover:not(:disabled) {
+                border-color: rgba(var(--accent-rgb), 0.26);
+              }
+
+              .btn:focus-visible {
+                box-shadow:
+                  inset 0 6px 14px rgba(0, 0, 0, 0.88),
+                  0 0 0 2px rgba(var(--accent-rgb), 0.75),
+                  0 14px 32px rgba(0, 0, 0, 0.65);
+              }
+
+              .btn:disabled {
+                opacity: 0.45;
+                cursor: not-allowed;
+              }
+
+              /* Micro-compresión táctil al iniciar */
+              .btn.compressing {
+                transform: scale(0.955, 0.945);
+              }
+
+              /* Pulso de confirmación al completar */
+              .btn.done {
+                border-color: rgba(var(--accent-light-rgb), 0.55);
+                animation: doneBounce 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+              }
+
+              @keyframes doneBounce {
+                0% { transform: scale(0.97); }
+                45% { transform: scale(1.025); }
+                100% { transform: scale(1); }
+              }
+
+              /* Reflejo especular fino en el cristal superior */
+              .specular {
+                position: absolute;
+                top: 1px;
+                left: 24px;
+                right: 24px;
+                height: 1px;
+                background: linear-gradient(
+                  90deg,
+                  transparent 0%,
+                  rgba(255, 255, 255, 0.16) 30%,
+                  rgba(var(--accent-light-rgb), calc(0.25 + var(--p) * 0.5)) 70%,
+                  transparent 100%
+                );
+                pointer-events: none;
+                z-index: 4;
+              }
+
+              /* ==============================================================
+                 BARRA DE PROGRESO LUMINOSA LÍQUIDA
+                 ============================================================== */
+              .liquid-track {
+                position: absolute;
+                inset: 0;
+                border-radius: 999px;
+                overflow: hidden;
+                pointer-events: none;
+                z-index: 1;
+              }
+
+              .liquid-fill {
+                position: absolute;
+                top: 0;
+                bottom: 0;
+                left: 0;
+                width: 0%;
+                background: linear-gradient(
+                  90deg,
+                  rgba(var(--accent-rgb), 0.12) 0%,
+                  rgba(var(--accent-rgb), 0.32) 68%,
+                  rgba(var(--accent-light-rgb), 0.52) 100%
+                );
+                box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.22);
+                opacity: 0;
+                transition: opacity 0.25s ease;
+                will-change: width;
+              }
+
+              .btn.loading .liquid-fill,
+              .btn.done .liquid-fill {
+                opacity: 1;
+              }
+
+              /* Onda / flujo luminoso interno moviéndose continuamente */
+              .liquid-wave {
+                position: absolute;
+                inset: 0;
+                background:
+                  linear-gradient(
+                    110deg,
+                    transparent 0%,
+                    rgba(255, 255, 255, 0.08) 22%,
+                    rgba(var(--accent-light-rgb), 0.28) 45%,
+                    transparent 70%
+                  );
+                background-size: 220% 100%;
+                animation: liquidFlow 1.6s linear infinite;
+              }
+
+              @keyframes liquidFlow {
+                0% { background-position: 200% 0; }
+                100% { background-position: -200% 0; }
+              }
+
+              /* Destello brillante en el borde frontal de la barra líquida */
+              .liquid-edge {
+                position: absolute;
+                top: 4px;
+                bottom: 4px;
+                right: -1px;
+                width: 3px;
+                border-radius: 999px;
+                background: #ffffff;
+                box-shadow:
+                  0 0 8px #ffffff,
+                  0 0 16px var(--accent),
+                  0 0 28px var(--accent);
+                opacity: 0;
+                transition: opacity 0.2s ease;
+              }
+
+              .btn.loading .liquid-edge {
+                opacity: 1;
+              }
+
+              /* Destello flash de confirmación */
+              .flash {
+                position: absolute;
+                inset: 0;
+                border-radius: 999px;
+                background: radial-gradient(
+                  circle at 55% 50%,
+                  rgba(255, 255, 255, 0.5) 0%,
+                  rgba(var(--accent-light-rgb), 0.35) 45%,
+                  transparent 78%
+                );
+                opacity: 0;
+                pointer-events: none;
+                z-index: 3;
+              }
+
+              .btn.done .flash {
+                animation: confirmFlash 0.65s ease-out forwards;
+              }
+
+              @keyframes confirmFlash {
+                0% { opacity: 0.92; transform: scale(0.94); }
+                100% { opacity: 0; transform: scale(1.12); }
+              }
+
+              /* ==============================================================
+                 ZONA IZQUIERDA: TEXTO + PORCENTAJE DINÁMICO
+                 ============================================================== */
+              .label-zone {
+                position: relative;
+                z-index: 2;
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+                justify-content: center;
+                min-width: 132px;
+                text-align: left;
+                pointer-events: none;
+              }
+
+              .main-label {
+                font-size: 13.5px;
+                font-weight: 800;
+                letter-spacing: 0.085em;
+                text-transform: uppercase;
+                color: #ffffff;
+                line-height: 1.15;
+                text-shadow:
+                  0 0 calc(10px + var(--p) * 12px) rgba(var(--accent-rgb), calc(0.45 + var(--p) * 0.5)),
+                  0 0 22px rgba(var(--accent-rgb), calc(0.2 + var(--p) * 0.35));
+                transition: text-shadow 0.25s ease;
+              }
+
+              .sub-label {
+                margin-top: 4px;
+                font-size: 10px;
+                font-weight: 600;
+                letter-spacing: 0.11em;
+                text-transform: uppercase;
+                color: rgba(255, 255, 255, calc(0.42 + var(--p) * 0.45));
+                font-variant-numeric: tabular-nums;
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                transition: color 0.25s ease;
+              }
+
+              .btn.loading .sub-label {
+                color: #ffffff;
+                text-shadow: 0 0 10px rgba(var(--accent-rgb), 0.9);
+              }
+
+              .status-dot {
+                width: 5px;
+                height: 5px;
+                border-radius: 50%;
+                background: var(--accent-light);
+                box-shadow: 0 0 8px var(--accent);
+                opacity: calc(0.4 + var(--p) * 0.6);
+              }
+
+              /* ==============================================================
+                 ZONA DERECHA: CÁPSULA TÁCTIL (PUNTOS 5x3 + NÚCLEO ESTRIADO)
+                 ============================================================== */
+              .capsule {
+                position: relative;
+                z-index: 2;
+                width: 106px;
+                height: 62px;
+                border-radius: 999px;
+                padding: 0 8px 0 13px;
+                box-sizing: border-box;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                flex-shrink: 0;
+                background: linear-gradient(
+                  145deg,
+                  rgba(var(--accent-rgb), calc(0.28 + var(--p) * 0.32)) 0%,
+                  color-mix(in srgb, var(--accent-deep) 68%, transparent) 60%,
+                  rgba(var(--accent-rgb), calc(0.18 + var(--p) * 0.24)) 100%
+                );
+                backdrop-filter: blur(8px);
+                -webkit-backdrop-filter: blur(8px);
+                border: 1px solid rgba(var(--accent-light-rgb), calc(0.32 + var(--p) * 0.42));
+                box-shadow:
+                  inset 0 1px 1.5px rgba(255, 255, 255, 0.3),
+                  inset 0 -3px 8px rgba(0, 0, 0, 0.55),
+                  0 0 calc(12px + var(--p) * 18px) rgba(var(--accent-rgb), calc(0.18 + var(--p) * 0.34)),
+                  0 6px 14px rgba(0, 0, 0, 0.55);
+                transition: border-color 0.25s ease, box-shadow 0.25s ease;
+              }
+
+              /* Matriz de 15 puntos táctiles (5x3) */
+              .dots {
+                display: grid;
+                grid-template-columns: repeat(5, 4px);
+                grid-template-rows: repeat(3, 4px);
+                gap: 4px;
+              }
+
+              .dot {
+                width: 4px;
+                height: 4px;
+                border-radius: 50%;
+                background: rgba(255, 255, 255, 0.16);
+                box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.65);
+                transition: background 0.15s ease, box-shadow 0.15s ease;
+              }
+
+              .dot.lit {
+                background: #ffffff;
+                box-shadow:
+                  0 0 5px #ffffff,
+                  0 0 9px var(--accent);
+              }
+
+              /* Núcleo circular con textura diagonal estriada */
+              .core {
+                position: relative;
+                width: 44px;
+                height: 44px;
+                border-radius: 50%;
+                display: grid;
+                place-items: center;
+                background:
+                  radial-gradient(circle at 65% 65%, rgba(var(--accent-rgb), calc(0.2 + var(--p) * 0.28)), transparent 70%),
+                  repeating-linear-gradient(
+                    -45deg,
+                    rgba(0, 0, 0, 0.56) 0px,
+                    rgba(0, 0, 0, 0.56) 2px,
+                    rgba(var(--accent-light-rgb), 0.13) 2px,
+                    rgba(var(--accent-light-rgb), 0.13) 4px
+                  ),
+                  #0d0a08;
+                border: 1px solid rgba(0, 0, 0, 0.58);
+                box-shadow:
+                  inset 0 4px 10px rgba(0, 0, 0, 0.88),
+                  inset 0 -2px 4px rgba(var(--accent-rgb), 0.22),
+                  0 1px 1.5px rgba(255, 255, 255, 0.2);
+                overflow: hidden;
+              }
+
+              .action-icon,
+              .check-icon {
+                position: absolute;
+                width: 19px;
+                height: 19px;
+                fill: none;
+                stroke: rgba(255, 245, 238, 0.85);
+                stroke-width: 2.1;
+                stroke-linecap: round;
+                stroke-linejoin: round;
+                filter: drop-shadow(0 0 6px rgba(var(--accent-rgb), 0.65));
+                transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+              }
+
+              .check-icon {
+                stroke: #ffffff;
+                stroke-width: 2.8;
+                opacity: 0;
+                transform: scale(0.5);
+                filter: drop-shadow(0 0 7px #ffffff) drop-shadow(0 0 14px var(--accent));
+              }
+
+              .check-icon polyline {
+                stroke-dasharray: 28;
+                stroke-dashoffset: 28;
+              }
+
+              .btn.done .action-icon {
+                opacity: 0;
+                transform: scale(0.55);
+              }
+
+              .btn.done .check-icon {
+                opacity: 1;
+                transform: scale(1.08);
+              }
+
+              .btn.done .check-icon polyline {
+                animation: drawCheck 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+              }
+
+              @keyframes drawCheck {
+                to { stroke-dashoffset: 0; }
+              }
+
+              /* Animaciones del ícono durante la carga */
+              .btn.loading[data-icon="download"] .action-icon {
+                animation: floatDown 0.85s ease-in-out infinite;
+              }
+
+              .btn.loading[data-icon="upload"] .action-icon {
+                animation: floatUp 0.85s ease-in-out infinite;
+              }
+
+              .btn.loading[data-icon="sync"] .action-icon {
+                animation: spinSmooth 1.05s linear infinite;
+              }
+
+              @keyframes floatDown {
+                0%, 100% { transform: translateY(-1.5px); }
+                50% { transform: translateY(2.5px); }
+              }
+
+              @keyframes floatUp {
+                0%, 100% { transform: translateY(1.5px); }
+                50% { transform: translateY(-2.5px); }
+              }
+
+              @keyframes spinSmooth {
+                from { transform: rotate(0deg); }
+                to { transform: rotate(360deg); }
+              }
+            </style>
+
+            <button class="btn" type="button" data-icon="download" aria-live="polite">
+              <span class="specular" aria-hidden="true"></span>
+
+              <!-- Capa de progreso líquida -->
+              <span class="liquid-track" aria-hidden="true">
+                <span class="liquid-fill">
+                  <span class="liquid-wave"></span>
+                  <span class="liquid-edge"></span>
+                </span>
+              </span>
+
+              <!-- Flash de confirmación -->
+              <span class="flash" aria-hidden="true"></span>
+
+              <!-- Zona izquierda: etiqueta y progreso -->
+              <span class="label-zone">
+                <span class="main-label">DESCARGAR</span>
+                <span class="sub-label">
+                  <span class="status-dot"></span>
+                  <span class="sub-text">CLICK PARA INICIAR</span>
+                </span>
+              </span>
+
+              <!-- Zona derecha: cápsula táctil -->
+              <span class="capsule" aria-hidden="true">
+                <span class="dots">${dots}</span>
+                <span class="core">
+                  <svg class="action-icon" viewBox="0 0 24 24"></svg>
+                  <svg class="check-icon" viewBox="0 0 24 24">
+                    <polyline points="4 12.5 9.5 18 20 6.5"></polyline>
+                  </svg>
+                </span>
+              </span>
+            </button>
+          `;
+
+          this._btn = this.shadowRoot.querySelector('.btn');
+          this._liquidFill = this.shadowRoot.querySelector('.liquid-fill');
+          this._mainLabel = this.shadowRoot.querySelector('.main-label');
+          this._subText = this.shadowRoot.querySelector('.sub-text');
+          this._actionIcon = this.shadowRoot.querySelector('.action-icon');
+          this._dots = Array.from(this.shadowRoot.querySelectorAll('.dot'));
+
+          this._btn.addEventListener('click', () => this._handleClick());
+        }
+
+        _handleClick() {
+          if (this.hasAttribute('disabled') || this._state !== 'idle') return;
+
+          // Micro-compresión táctil antes de desplegar la barra líquida
+          this._btn.classList.add('compressing');
+          playStartSound();
+
+          clearTimeout(this._compressTimer);
+          this._compressTimer = setTimeout(() => {
+            this._btn.classList.remove('compressing');
+            this._enterLoadingState(true);
+          }, 120);
+        }
+
+        _enterLoadingState(autoSimulate) {
+          this._state = 'loading';
+          this._progress = 0;
+          this._btn.classList.remove('done');
+          this._btn.classList.add('loading');
+          this._mainLabel.textContent = this.getAttribute('loading-label') || 'CARGANDO';
+          this._applyProgressUI(0);
+
+          this.dispatchEvent(new CustomEvent('start', {
+            detail: {
+              mode: this.getAttribute('mode') || 'primary',
+              label: this.getAttribute('label') || 'DESCARGAR',
+              icon: this.getAttribute('icon') || 'download'
+            },
+            bubbles: true,
+            composed: true
+          }));
+
+          // Si no está en modo manual, iniciar simulación fluida a 60fps
+          if (autoSimulate && !this.hasAttribute('manual')) {
+            this._startTime = performance.now();
+            this._tick();
+          }
+        }
+
+        _tick() {
+          if (this._state !== 'loading') return;
+          const duration = Math.max(400, Number(this.getAttribute('duration')) || 2200);
+          const elapsed = performance.now() - this._startTime;
+          const raw = Math.min(1, elapsed / duration);
+
+          // Curva orgánica con ligera desaceleración natural al final
+          const eased = raw < 0.85
+            ? (raw / 0.85) * 0.9
+            : 0.9 + ((raw - 0.85) / 0.15) * 0.1;
+
+          this._progress = Math.min(100, eased * 100);
+          this._applyProgressUI(this._progress);
+
+          if (raw >= 1) {
+            this._complete();
+            return;
+          }
+          this._raf = requestAnimationFrame(() => this._tick());
+        }
+
+        _applyProgressUI(pct) {
+          const clamped = Math.max(0, Math.min(100, pct));
+          const ratio = clamped / 100;
+          this.style.setProperty('--p', ratio.toFixed(4));
+          this._liquidFill.style.width = `${clamped.toFixed(2)}%`;
+
+          // Encender los 15 puntos táctiles progresivamente
+          const litCount = Math.round(ratio * this._dots.length);
+          for (let i = 0; i < this._dots.length; i++) {
+            this._dots[i].classList.toggle('lit', i < litCount);
+          }
+
+          if (this._state === 'loading') {
+            this._subText.textContent = `${Math.round(clamped)}% COMPLETADO`;
+          }
+        }
+
+        _complete() {
+          cancelAnimationFrame(this._raf);
+          this._state = 'done';
+          this._progress = 100;
+          this._applyProgressUI(100);
+
+          this._btn.classList.remove('loading');
+          this._btn.classList.add('done');
+          this._mainLabel.textContent = this.getAttribute('done-label') || 'COMPLETADO';
+          this._subText.textContent = 'LISTO';
+
+          playCompleteSound();
+          if (navigator.vibrate) {
+            try { navigator.vibrate([18, 35, 22]); } catch (_) {}
+          }
+
+          this.dispatchEvent(new CustomEvent('complete', {
+            detail: {
+              mode: this.getAttribute('mode') || 'primary',
+              label: this.getAttribute('label') || 'DESCARGAR',
+              icon: this.getAttribute('icon') || 'download'
+            },
+            bubbles: true,
+            composed: true
+          }));
+
+          // Regresar suavemente al estado inicial tras 1.8s
+          clearTimeout(this._resetTimer);
+          this._resetTimer = setTimeout(() => {
+            this._resetToIdle();
+          }, 1800);
+        }
+
+        _resetToIdle() {
+          cancelAnimationFrame(this._raf);
+          clearTimeout(this._resetTimer);
+          this._state = 'idle';
+          this._progress = 0;
+          this._btn.classList.remove('loading', 'done', 'compressing');
+          this._applyProgressUI(0);
+          this._mainLabel.textContent = this.getAttribute('label') || 'DESCARGAR';
+          this._subText.textContent = 'CLICK PARA INICIAR';
+        }
+
+        _syncAttributes() {
+          const mode = this.getAttribute('mode') || 'primary';
+          const icon = this.getAttribute('icon') || 'download';
+          const palette = this._getPalette(mode);
+
+          this.style.setProperty('--accent', palette.hex);
+          this.style.setProperty('--accent-light', palette.light);
+          this.style.setProperty('--accent-deep', palette.deep);
+          this.style.setProperty('--accent-rgb', palette.rgb);
+          this.style.setProperty('--accent-light-rgb', palette.lightRgb);
+
+          this._btn.disabled = this.hasAttribute('disabled');
+          this._btn.setAttribute('data-icon', icon);
+          this._actionIcon.innerHTML = this._getIconMarkup(icon);
+
+          if (this._state === 'idle') {
+            this._mainLabel.textContent = this.getAttribute('label') || 'DESCARGAR';
+            this._subText.textContent = 'CLICK PARA INICIAR';
+          } else if (this._state === 'loading') {
+            this._mainLabel.textContent = this.getAttribute('loading-label') || 'CARGANDO';
+          } else if (this._state === 'done') {
+            this._mainLabel.textContent = this.getAttribute('done-label') || 'COMPLETADO';
+          }
+        }
+      }
+
+      if (!customElements.get('glass-progress-btn')) {
+        customElements.define('glass-progress-btn', GlassProgressBtn);
+      }
+    })();

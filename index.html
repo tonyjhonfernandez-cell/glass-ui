@@ -91,6 +91,11 @@
       <h2>&lt;glass-hold-btn mode="danger"&gt;</h2>
       <glass-hold-btn label="Eliminar" done-label="Eliminado" mode="danger" duration="1500"></glass-hold-btn>
     </section>
+    <section class="card">
+      <h2>&lt;glass-progress-btn&gt;</h2>
+      <glass-progress-btn label="Descargar" loading-label="Descargando" done-label="Descargado" icon="download" mode="primary" duration="2200"></glass-progress-btn>
+      <a href="./progress-btn.html" style="color:#ff9c54;font-size:12px">Demo completa &rarr;</a>
+    </section>
   </main>
 
   <div class="log" id="eventLog">Interactúa con cualquier componente para ver sus eventos...</div>
@@ -100,6 +105,8 @@
     document.addEventListener('toggle', (e) => {
       log.textContent = `[evento: toggle] checked = ${e.detail.checked}`;
     });
+    document.addEventListener('start', (e) => { if (e.target.localName==='glass-progress-btn') log.textContent = `[evento: start] mode = "${e.detail.mode}", icon = "${e.detail.icon}"`; });
+    document.addEventListener('complete', (e) => { log.textContent = `[evento: complete] mode = "${e.detail.mode}", label = "${e.detail.label}"`; });
     document.addEventListener('confirm', (e) => {
       log.textContent = `[evento: confirm] mode = "${e.detail.mode}", label = "${e.detail.label}"`;
     });
