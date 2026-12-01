@@ -1,8 +1,6 @@
-# glass-ui (Web Components, dark glass + neón #ff6a00)
+Para la interfaz usa mi librería Glass UI importando en `<head>`:
+<script src="https://tonyjhonfernandez-cell.github.io/glass-ui/glass-ui.js" defer></script>
 
-```html
-<script src="https://tonyjhonfernandez-cell.github.io/glass-ui/glass-ui.js"></script>
-```
-
-- `<glass-toggle checked label-on="ON" label-off="OFF">` → evento `toggle` (`e.detail.checked`); prop `.checked`, attr `disabled`.
-- `<glass-hold-btn label="Confirmar" mode="primary|success|danger" duration="1500">` → evento `confirm` (al completar el borde); attr `disabled`.
+Componentes disponibles (Web Components con Shadow DOM, no requieren CSS adicional):
+- `<glass-toggle checked label-on="ON" label-off="OFF"></glass-toggle>` -> evento `toggle` (`e.detail.checked`)
+- `<glass-hold-btn label="Eliminar" done-label="Eliminado" mode="primary|success|danger" duration="1500"></glass-hold-btn>` -> evento `confirm` (`e.detail.mode`, `e.detail.label`)
