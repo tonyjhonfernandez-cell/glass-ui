@@ -3329,3 +3329,1612 @@ if (!customElements.get('market-pill-nav')) {
   customElements.define('market-pill-nav', MarketPillNav);
 }
 })();
+
+/* #####################################################################
+ * DIVISIÓN ARTISAN — tienda cálida (crema / espresso / caramelo)
+ * ##################################################################### */
+/**
+ * Artisan UI — 6 Web Components encapsulados con Shadow DOM (Vanilla JS)
+ * Componentes incluidos:
+ *   1. <artisan-search-bar>
+ *   2. <artisan-category-pills>
+ *   3. <artisan-popout-card>
+ *   4. <artisan-curved-hero>
+ *   5. <artisan-variant-stepper>
+ *   6. <artisan-checkout-bar>
+ */
+(() => {
+  const FONT_STACK = "'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+
+  /* =========================================================================
+   * 1. <artisan-search-bar>
+   * Atributos: placeholder, value
+   * Evento: "search-change" -> e.detail = { query }
+   * ========================================================================= */
+  class ArtisanSearchBar extends HTMLElement {
+    static get observedAttributes() {
+      return ['placeholder', 'value'];
+    }
+
+    constructor() {
+      super();
+      this.attachShadow({ mode: 'open' });
+      this._rendered = false;
+    }
+
+    connectedCallback() {
+      if (!this._rendered) {
+        this._render();
+        this._rendered = true;
+      }
+      this._sync();
+    }
+
+    attributeChangedCallback() {
+      if (this._rendered) this._sync();
+    }
+
+    _render() {
+      this.shadowRoot.innerHTML = `
+        <style>
+          :host {
+            display: block;
+            width: 100%;
+            font-family: ${FONT_STACK};
+          }
+          .field {
+            position: relative;
+            width: 100%;
+            height: 50px;
+            border-radius: 999px;
+            background: #F3F1EE;
+            border: 1px solid transparent;
+            padding: 5px 5px 5px 20px;
+            box-sizing: border-box;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+          }
+          .field:focus-within {
+            background: #FFFFFF;
+            border-color: rgba(200, 153, 107, 0.55);
+            box-shadow: 0 8px 20px -12px rgba(28, 22, 18, 0.16);
+          }
+          input {
+            flex: 1;
+            min-width: 0;
+            border: none;
+            background: transparent;
+            outline: none;
+            font-family: inherit;
+            font-size: 13.5px;
+            font-weight: 500;
+            color: #1C1612;
+          }
+          input::placeholder {
+            color: #8B8178;
+            font-weight: 400;
+          }
+          .clear-btn {
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            border: none;
+            background: rgba(28, 22, 18, 0.06);
+            color: #8B8178;
+            cursor: pointer;
+            display: none;
+            place-items: center;
+            padding: 0;
+            flex-shrink: 0;
+            transition: background-color 0.16s ease, color 0.16s ease;
+          }
+          .clear-btn.is-visible {
+            display: grid;
+          }
+          .clear-btn:hover {
+            background: rgba(28, 22, 18, 0.12);
+            color: #1C1612;
+          }
+          .clear-btn svg {
+            width: 13px;
+            height: 13px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 1.9;
+            stroke-linecap: round;
+          }
+          .search-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            border: none;
+            background: #C8996B;
+            color: #FFFFFF;
+            cursor: pointer;
+            display: grid;
+            place-items: center;
+            flex-shrink: 0;
+            transition: background-color 0.2s ease, transform 0.15s ease;
+          }
+          .search-btn:hover {
+            background: #B88656;
+          }
+          .search-btn:active {
+            transform: scale(0.94);
+          }
+          .search-btn svg {
+            width: 17px;
+            height: 17px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 1.9;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+          }
+        </style>
+        <div class="field">
+          <input type="text" autocomplete="off" spellcheck="false" />
+          <button type="button" class="clear-btn" aria-label="Limpiar búsqueda">
+            <svg viewBox="0 0 24 24">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+          <button type="button" class="search-btn" aria-label="Buscar">
+            <svg viewBox="0 0 24 24">
+              <circle cx="11" cy="11" r="7"></circle>
+              <line x1="16.5" y1="16.5" x2="21" y2="21"></line>
+            </svg>
+          </button>
+        </div>
+      `;
+
+      this._input = this.shadowRoot.querySelector('input');
+      this._clearBtn = this.shadowRoot.querySelector('.clear-btn');
+      this._searchBtn = this.shadowRoot.querySelector('.search-btn');
+
+      const emit = () => {
+        const query = this._input.value;
+        this._clearBtn.classList.toggle('is-visible', query.length > 0);
+        this.dispatchEvent(new CustomEvent('search-change', {
+          detail: { query },
+          bubbles: true,
+          composed: true
+        }));
+      };
+
+      this._input.addEventListener('input', emit);
+      this._clearBtn.addEventListener('click', () => {
+        this._input.value = '';
+        this._input.focus();
+        emit();
+      });
+      this._searchBtn.addEventListener('click', () => {
+        this._input.focus();
+        emit();
+      });
+    }
+
+    _sync() {
+      this._input.placeholder = this.getAttribute('placeholder') || 'Buscar...';
+      if (this.hasAttribute('value') && this._input.value !== this.getAttribute('value')) {
+        this._input.value = this.getAttribute('value') || '';
+        this._clearBtn.classList.toggle('is-visible', this._input.value.length > 0);
+      }
+    }
+  }
+
+  /* =========================================================================
+   * 2. <artisan-category-pills>
+   * Atributos: active="Todos", items="Todos:grid|Cappuccino:cup|..."
+   * Evento: "category-change" -> e.detail = { category }
+   * ========================================================================= */
+  class ArtisanCategoryPills extends HTMLElement {
+    static get observedAttributes() {
+      return ['active', 'items'];
+    }
+
+    constructor() {
+      super();
+      this.attachShadow({ mode: 'open' });
+      this._rendered = false;
+    }
+
+    connectedCallback() {
+      if (!this._rendered) {
+        this._render();
+        this._rendered = true;
+      }
+      this._build();
+    }
+
+    attributeChangedCallback() {
+      if (this._rendered) this._build();
+    }
+
+    _getIcon(name) {
+      const map = {
+        grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect>',
+        cup: '<path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9z"></path><path d="M16 10h2a2 2 0 0 1 0 4h-2"></path>',
+        glass: '<path d="M6 6h12l-1.4 13.5a1.5 1.5 0 0 1-1.5 1.5H8.9a1.5 1.5 0 0 1-1.5-1.5L6 6z"></path><line x1="5" y1="6" x2="19" y2="6"></line>',
+        drop: '<path d="M12 3.5c-4 5.2-6 8.2-6 11a6 6 0 0 0 12 0c0-2.8-2-5.8-6-11z"></path>',
+        leaf: '<path d="M19 5c-7 0-12 4.5-12 12 0 1 .2 2 .5 2.5C15 19.5 19 14.5 19 5z"></path><path d="M7 19.5c2-3 5-6 9-8.5"></path>'
+      };
+      return map[name] || map.cup;
+    }
+
+    _parseItems(raw) {
+      if (!raw || !raw.trim()) {
+        return [
+          { name: 'Todos', icon: 'grid' },
+          { name: 'Cappuccino', icon: 'cup' },
+          { name: 'Latte', icon: 'glass' },
+          { name: 'Espresso', icon: 'drop' },
+          { name: 'Matcha', icon: 'leaf' }
+        ];
+      }
+      return raw.split('|').map((chunk) => {
+        const [name = '', icon = 'cup'] = chunk.split(':');
+        return { name: name.trim(), icon: icon.trim() };
+      }).filter((c) => c.name);
+    }
+
+    _render() {
+      this.shadowRoot.innerHTML = `
+        <style>
+          :host {
+            display: block;
+            width: 100%;
+            font-family: ${FONT_STACK};
+          }
+          .strip {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            overflow-x: auto;
+            padding: 2px 2px 4px;
+            scrollbar-width: none;
+            -webkit-overflow-scrolling: touch;
+          }
+          .strip::-webkit-scrollbar { display: none; }
+          .pill {
+            border: none;
+            background: #F3F1EE;
+            color: #1C1612;
+            font-family: inherit;
+            font-size: 12.5px;
+            font-weight: 600;
+            height: 36px;
+            padding: 0 14px;
+            border-radius: 999px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            white-space: nowrap;
+            flex-shrink: 0;
+            transition: background-color 0.22s ease, color 0.22s ease, transform 0.14s ease;
+          }
+          .pill:hover:not(.is-active) {
+            background: #EAE6E1;
+          }
+          .pill:active {
+            transform: scale(0.96);
+          }
+          .pill svg {
+            width: 14px;
+            height: 14px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 1.75;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+          }
+          .pill.is-active {
+            background: #C8996B;
+            color: #FFFFFF;
+          }
+        </style>
+        <div class="strip" role="tablist" aria-label="Categorías"></div>
+      `;
+      this._strip = this.shadowRoot.querySelector('.strip');
+    }
+
+    _build() {
+      const items = this._parseItems(this.getAttribute('items'));
+      const active = this.getAttribute('active') || items[0].name;
+      this._strip.innerHTML = '';
+
+      items.forEach((cat) => {
+        const isCurrent = cat.name === active;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `pill ${isCurrent ? 'is-active' : ''}`;
+        btn.setAttribute('role', 'tab');
+        btn.setAttribute('aria-selected', String(isCurrent));
+        btn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${this._getIcon(cat.icon)}</svg><span>${cat.name}</span>`;
+        btn.addEventListener('click', () => {
+          this.setAttribute('active', cat.name);
+          this.dispatchEvent(new CustomEvent('category-change', {
+            detail: { category: cat.name },
+            bubbles: true,
+            composed: true
+          }));
+        });
+        this._strip.appendChild(btn);
+      });
+    }
+  }
+
+  /* =========================================================================
+   * 3. <artisan-popout-card>
+   * Atributos: item-id, src, fit="circle|cutout", title, rating, meta, price,
+   *            editable, selected
+   * Eventos: "card-select", "quick-add", "image-upload" ({ id, file, url })
+   * ========================================================================= */
+  class ArtisanPopoutCard extends HTMLElement {
+    static get observedAttributes() {
+      return ['item-id', 'src', 'fit', 'title', 'rating', 'meta', 'price', 'editable', 'selected'];
+    }
+
+    constructor() {
+      super();
+      this.attachShadow({ mode: 'open' });
+      this._rendered = false;
+      this._hasError = false;
+    }
+
+    connectedCallback() {
+      if (!this._rendered) {
+        this._render();
+        this._rendered = true;
+      }
+      this._sync();
+    }
+
+    attributeChangedCallback() {
+      if (this._rendered) this._sync();
+    }
+
+    _handleFile(file) {
+      if (!file || !file.type.startsWith('image/')) return;
+      const url = URL.createObjectURL(file);
+      this._hasError = false;
+      this.setAttribute('src', url);
+      this.dispatchEvent(new CustomEvent('image-upload', {
+        detail: { id: this.getAttribute('item-id') || '', file, url },
+        bubbles: true,
+        composed: true
+      }));
+    }
+
+    _render() {
+      this.shadowRoot.innerHTML = `
+        <style>
+          :host {
+            display: block;
+            width: 100%;
+            font-family: ${FONT_STACK};
+            user-select: none;
+            -webkit-user-select: none;
+          }
+          .wrap {
+            position: relative;
+            padding-top: 72px;
+            cursor: pointer;
+          }
+
+          /* Contenedor de imagen flotante (sobresale ~45% fuera del borde superior) */
+          .media-slot {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 156px;
+            height: 156px;
+            z-index: 3;
+            display: grid;
+            place-items: center;
+            transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+          }
+          .wrap:hover .media-slot {
+            transform: translateX(-50%) translateY(-4px);
+          }
+
+          /* Encuadre 1: Circular con borde limpio y sombra de contacto realista */
+          .media-frame {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: grid;
+            place-items: center;
+            transition: border-radius 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+          }
+          .media-frame[data-fit="circle"] {
+            border-radius: 50%;
+            overflow: hidden;
+            background: #EAE6E1;
+            border: 3px solid rgba(255, 255, 255, 0.94);
+            box-shadow:
+              0 20px 36px -10px rgba(24, 12, 5, 0.38),
+              0 6px 14px -4px rgba(24, 12, 5, 0.2);
+          }
+          .media-frame[data-fit="circle"] .product-img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+          }
+
+          /* Encuadre 2: PNG sin fondo flotando libremente con drop-shadow realista */
+          .media-frame[data-fit="cutout"] {
+            border-radius: 20px;
+            overflow: visible;
+            background: transparent;
+            border: none;
+            box-shadow: none;
+          }
+          .media-frame[data-fit="cutout"] .product-img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+            filter:
+              drop-shadow(0 20px 18px rgba(24, 12, 5, 0.36))
+              drop-shadow(0 6px 8px rgba(24, 12, 5, 0.18));
+          }
+
+          .product-img.is-hidden {
+            display: none !important;
+          }
+
+          /* Placeholder elegante de estudio cuando no hay imagen o falla la carga */
+          .placeholder {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            background: #F3F1EE;
+            border: 1.5px dashed #B9AFA5;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            color: #8B8178;
+            font-size: 11.5px;
+            font-weight: 600;
+            text-align: center;
+            padding: 12px;
+            box-sizing: border-box;
+          }
+          .placeholder.is-visible {
+            display: flex;
+          }
+          .placeholder svg {
+            width: 22px;
+            height: 22px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 1.75;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+          }
+
+          /* Indicador sutil en hover / drag & drop para subir imagen real */
+          .upload-hint {
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            background: rgba(28, 22, 18, 0.48);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            color: #FFFFFF;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            font-size: 11px;
+            font-weight: 600;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s ease;
+          }
+          .media-frame[data-fit="cutout"] .upload-hint {
+            border-radius: 20px;
+          }
+          .upload-hint svg {
+            width: 18px;
+            height: 18px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 1.75;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+          }
+          .media-slot[data-editable="true"]:hover .upload-hint,
+          .media-slot.is-dragover .upload-hint {
+            opacity: 1;
+          }
+          .media-slot.is-dragover .media-frame {
+            outline: 2px dashed #C8996B;
+            outline-offset: 4px;
+          }
+
+          /* Cuerpo de tarjeta Espresso profundo */
+          .card {
+            position: relative;
+            border-radius: 28px;
+            padding: 96px 20px 20px;
+            background: linear-gradient(160deg, #684023 0%, #3A1F0D 58%, #1C0D05 100%);
+            color: #FFFFFF;
+            box-shadow:
+              0 22px 40px -16px rgba(28, 13, 5, 0.48),
+              inset 0 1px 0 rgba(255, 255, 255, 0.14);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            transition: box-shadow 0.28s ease;
+          }
+          .card.is-selected {
+            box-shadow:
+              0 24px 44px -14px rgba(28, 13, 5, 0.56),
+              0 0 0 1.5px rgba(200, 153, 107, 0.72),
+              inset 0 1px 0 rgba(255, 255, 255, 0.18);
+          }
+
+          .title {
+            margin: 0;
+            font-size: 19px;
+            font-weight: 700;
+            letter-spacing: -0.025em;
+            line-height: 1.18;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          }
+
+          .rating-pill {
+            align-self: flex-start;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.14);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            font-size: 12px;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+          }
+          .rating-pill svg {
+            width: 11px;
+            height: 11px;
+            fill: #FFFFFF;
+          }
+
+          .meta {
+            font-size: 12.5px;
+            color: rgba(255, 255, 255, 0.64);
+            font-weight: 400;
+          }
+          .meta strong {
+            color: rgba(255, 255, 255, 0.94);
+            font-weight: 600;
+          }
+
+          .footer {
+            margin-top: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+          }
+          .price {
+            font-size: 18px;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            font-variant-numeric: tabular-nums;
+          }
+          .add-btn {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            border: none;
+            background: #FFFFFF;
+            color: #C8996B;
+            cursor: pointer;
+            display: grid;
+            place-items: center;
+            padding: 0;
+            box-shadow: 0 8px 18px rgba(0, 0, 0, 0.24);
+            transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease, color 0.2s ease;
+          }
+          .add-btn:hover {
+            transform: scale(1.07);
+          }
+          .add-btn:active {
+            transform: scale(0.92);
+          }
+          .add-btn.is-confirmed {
+            background: #C8996B;
+            color: #FFFFFF;
+            transform: scale(1.05);
+          }
+          .add-btn svg {
+            width: 19px;
+            height: 19px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+          }
+        </style>
+
+        <div class="wrap" role="button" tabindex="0">
+          <input class="file-input" type="file" accept="image/jpeg,image/png,image/webp" hidden />
+
+          <div class="media-slot" data-editable="true" title="Haz clic o arrastra una foto para reemplazar">
+            <div class="media-frame" data-fit="circle">
+              <img class="product-img" alt="" loading="lazy" />
+              <div class="placeholder" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="17 8 12 3 7 8"></polyline>
+                  <line x1="12" y1="3" x2="12" y2="15"></line>
+                </svg>
+                <span>Subir foto</span>
+              </div>
+              <div class="upload-hint" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="17 8 12 3 7 8"></polyline>
+                  <line x1="12" y1="3" x2="12" y2="15"></line>
+                </svg>
+                <span>Subir foto</span>
+              </div>
+            </div>
+          </div>
+
+          <article class="card">
+            <h3 class="title"></h3>
+            <span class="rating-pill">
+              <svg viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              <span class="rating-val"></span>
+            </span>
+            <div class="meta">Volumen <strong class="meta-val"></strong></div>
+            <div class="footer">
+              <span class="price"></span>
+              <button type="button" class="add-btn" aria-label="Añadir rápido">
+                <svg class="add-svg" viewBox="0 0 24 24">
+                  <line x1="12" y1="5" x2="12" y2="19"></line>
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+              </button>
+            </div>
+          </article>
+        </div>
+      `;
+
+      this._wrap = this.shadowRoot.querySelector('.wrap');
+      this._fileInput = this.shadowRoot.querySelector('.file-input');
+      this._mediaSlot = this.shadowRoot.querySelector('.media-slot');
+      this._mediaFrame = this.shadowRoot.querySelector('.media-frame');
+      this._img = this.shadowRoot.querySelector('.product-img');
+      this._placeholder = this.shadowRoot.querySelector('.placeholder');
+      this._card = this.shadowRoot.querySelector('.card');
+      this._titleEl = this.shadowRoot.querySelector('.title');
+      this._ratingEl = this.shadowRoot.querySelector('.rating-val');
+      this._metaEl = this.shadowRoot.querySelector('.meta-val');
+      this._priceEl = this.shadowRoot.querySelector('.price');
+      this._addBtn = this.shadowRoot.querySelector('.add-btn');
+      this._addSvg = this.shadowRoot.querySelector('.add-svg');
+
+      this._img.addEventListener('error', () => {
+        this._hasError = true;
+        this._img.classList.add('is-hidden');
+        this._placeholder.classList.add('is-visible');
+      });
+      this._img.addEventListener('load', () => {
+        this._hasError = false;
+        this._img.classList.remove('is-hidden');
+        this._placeholder.classList.remove('is-visible');
+      });
+
+      // Subir foto haciendo clic directamente en la foto del producto
+      this._mediaSlot.addEventListener('click', (e) => {
+        if (!this.hasAttribute('editable')) return;
+        e.stopPropagation();
+        this.dispatchEvent(new CustomEvent('card-select', {
+          detail: { id: this.getAttribute('item-id') || '', silent: true },
+          bubbles: true,
+          composed: true
+        }));
+        this._fileInput.value = '';
+        this._fileInput.click();
+      });
+
+      this._fileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) this._handleFile(file);
+      });
+
+      // Drag & Drop de archivo sobre la foto
+      ['dragenter', 'dragover'].forEach((ev) => {
+        this._mediaSlot.addEventListener(ev, (e) => {
+          if (!this.hasAttribute('editable')) return;
+          e.preventDefault();
+          e.stopPropagation();
+          this._mediaSlot.classList.add('is-dragover');
+        });
+      });
+
+      ['dragleave', 'drop'].forEach((ev) => {
+        this._mediaSlot.addEventListener(ev, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          this._mediaSlot.classList.remove('is-dragover');
+        });
+      });
+
+      this._mediaSlot.addEventListener('drop', (e) => {
+        if (!this.hasAttribute('editable')) return;
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) this._handleFile(file);
+      });
+
+      // Selección de la tarjeta
+      this._wrap.addEventListener('click', (e) => {
+        if (e.target.closest('.add-btn') || e.target.closest('.media-slot')) return;
+        this.dispatchEvent(new CustomEvent('card-select', {
+          detail: { id: this.getAttribute('item-id') || '' },
+          bubbles: true,
+          composed: true
+        }));
+      });
+
+      // Botón rápido +
+      let confirmTimer = null;
+      this._addBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        clearTimeout(confirmTimer);
+        this._addBtn.classList.add('is-confirmed');
+        this._addSvg.innerHTML = '<polyline points="20 6 9 17 4 12"></polyline>';
+
+        this.dispatchEvent(new CustomEvent('quick-add', {
+          detail: { id: this.getAttribute('item-id') || '' },
+          bubbles: true,
+          composed: true
+        }));
+
+        confirmTimer = setTimeout(() => {
+          this._addBtn.classList.remove('is-confirmed');
+          this._addSvg.innerHTML = '<line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line>';
+        }, 720);
+      });
+    }
+
+    _sync() {
+      const src = this.getAttribute('src') || '';
+      const fit = this.getAttribute('fit') === 'cutout' ? 'cutout' : 'circle';
+      const title = this.getAttribute('title') || 'Producto';
+      const rating = this.getAttribute('rating') || '4.8';
+      const meta = this.getAttribute('meta') || '160 ml';
+      const price = parseFloat(this.getAttribute('price')) || 0;
+      const isEditable = this.hasAttribute('editable');
+
+      this._mediaSlot.setAttribute('data-editable', String(isEditable));
+      this._mediaFrame.setAttribute('data-fit', fit);
+      this._card.classList.toggle('is-selected', this.hasAttribute('selected'));
+      this._titleEl.textContent = title;
+      this._ratingEl.textContent = rating;
+      this._metaEl.textContent = meta;
+      this._priceEl.textContent = `S/ ${price.toFixed(2)}`;
+
+      if (src) {
+        if (this._img.getAttribute('src') !== src) {
+          this._hasError = false;
+          this._img.classList.remove('is-hidden');
+          this._placeholder.classList.remove('is-visible');
+          this._img.setAttribute('src', src);
+        }
+        this._img.setAttribute('alt', title);
+      } else {
+        this._img.classList.add('is-hidden');
+        this._placeholder.classList.add('is-visible');
+      }
+    }
+  }
+
+  /* =========================================================================
+   * 4. <artisan-curved-hero>
+   * Atributos: src, fit="circle|cutout", favorite, editable, alt
+   * Eventos: "back-click", "favorite-toggle" ({ active }), "image-upload" ({ file, url })
+   * ========================================================================= */
+  class ArtisanCurvedHero extends HTMLElement {
+    static get observedAttributes() {
+      return ['src', 'fit', 'favorite', 'editable', 'alt'];
+    }
+
+    constructor() {
+      super();
+      this.attachShadow({ mode: 'open' });
+      this._rendered = false;
+    }
+
+    connectedCallback() {
+      if (!this._rendered) {
+        this._render();
+        this._rendered = true;
+      }
+      this._sync();
+    }
+
+    attributeChangedCallback() {
+      if (this._rendered) this._sync();
+    }
+
+    _handleFile(file) {
+      if (!file || !file.type.startsWith('image/')) return;
+      const url = URL.createObjectURL(file);
+      this.setAttribute('src', url);
+      this.dispatchEvent(new CustomEvent('image-upload', {
+        detail: { file, url },
+        bubbles: true,
+        composed: true
+      }));
+    }
+
+    _render() {
+      this.shadowRoot.innerHTML = `
+        <style>
+          :host {
+            display: block;
+            width: 100%;
+            font-family: ${FONT_STACK};
+          }
+          .hero {
+            position: relative;
+            width: 100%;
+            height: 278px;
+            margin-bottom: 10px;
+          }
+          .curve-bg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 204px;
+            border-radius: 0 0 42px 42px;
+            background: linear-gradient(160deg, #684023 0%, #3A1F0D 58%, #1C0D05 100%);
+            box-shadow:
+              0 16px 32px -14px rgba(28, 13, 5, 0.34),
+              inset 0 1px 0 rgba(255, 255, 255, 0.14);
+          }
+          .topbar {
+            position: relative;
+            z-index: 4;
+            padding: 20px 20px 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+          }
+          .circle-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            border: 1px solid rgba(255, 255, 255, 0.32);
+            background: rgba(255, 255, 255, 0.12);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            color: #FFFFFF;
+            cursor: pointer;
+            display: grid;
+            place-items: center;
+            padding: 0;
+            transition: background-color 0.2s ease, transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+          }
+          .circle-btn:hover {
+            background: rgba(255, 255, 255, 0.22);
+          }
+          .circle-btn:active {
+            transform: scale(0.92);
+          }
+          .circle-btn svg {
+            width: 18px;
+            height: 18px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 1.75;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+          }
+          .fav-btn.is-active svg {
+            fill: #FFFFFF;
+            stroke: #FFFFFF;
+          }
+
+          /* Imagen protagonista de 216px montada sobre la curva */
+          .hero-media {
+            position: absolute;
+            left: 50%;
+            bottom: 0;
+            transform: translateX(-50%);
+            width: 216px;
+            height: 216px;
+            z-index: 3;
+            cursor: pointer;
+            display: grid;
+            place-items: center;
+          }
+          .hero-frame {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: grid;
+            place-items: center;
+            transition: border-radius 0.24s ease, box-shadow 0.24s ease;
+          }
+          .hero-frame[data-fit="circle"] {
+            border-radius: 50%;
+            overflow: hidden;
+            background: #EAE6E1;
+            border: 4px solid #FFFFFF;
+            box-shadow:
+              0 24px 44px -12px rgba(24, 12, 5, 0.34),
+              0 8px 18px -6px rgba(24, 12, 5, 0.18);
+          }
+          .hero-frame[data-fit="circle"] .hero-img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+          }
+          .hero-frame[data-fit="cutout"] {
+            border-radius: 24px;
+            overflow: visible;
+            background: transparent;
+            border: none;
+            box-shadow: none;
+          }
+          .hero-frame[data-fit="cutout"] .hero-img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+            filter:
+              drop-shadow(0 24px 22px rgba(24, 12, 5, 0.34))
+              drop-shadow(0 8px 10px rgba(24, 12, 5, 0.16));
+          }
+          .hero-img.is-hidden {
+            display: none !important;
+          }
+
+          .placeholder {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            background: #F3F1EE;
+            border: 1.5px dashed #B9AFA5;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            color: #8B8178;
+            font-size: 12.5px;
+            font-weight: 600;
+          }
+          .placeholder.is-visible {
+            display: flex;
+          }
+          .placeholder svg {
+            width: 24px;
+            height: 24px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 1.75;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+          }
+
+          .upload-overlay {
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            background: rgba(28, 22, 18, 0.46);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            color: #FFFFFF;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            font-size: 12px;
+            font-weight: 600;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s ease;
+          }
+          .hero-frame[data-fit="cutout"] .upload-overlay {
+            border-radius: 24px;
+          }
+          .upload-overlay svg {
+            width: 20px;
+            height: 20px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 1.75;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+          }
+          .hero-media[data-editable="true"]:hover .upload-overlay,
+          .hero-media.is-dragover .upload-overlay {
+            opacity: 1;
+          }
+          .hero-media.is-dragover .hero-frame {
+            outline: 2px dashed #C8996B;
+            outline-offset: 5px;
+          }
+        </style>
+
+        <div class="hero">
+          <div class="curve-bg"></div>
+          <div class="topbar">
+            <button type="button" class="circle-btn back-btn" aria-label="Volver">
+              <svg viewBox="0 0 24 24">
+                <line x1="19" y1="12" x2="5" y2="12"></line>
+                <polyline points="12 19 5 12 12 5"></polyline>
+              </svg>
+            </button>
+            <button type="button" class="circle-btn fav-btn" aria-label="Favorito">
+              <svg viewBox="0 0 24 24">
+                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+              </svg>
+            </button>
+          </div>
+
+          <input class="file-input" type="file" accept="image/jpeg,image/png,image/webp" hidden />
+          <div class="hero-media" data-editable="true" title="Haz clic o arrastra una foto para subir">
+            <div class="hero-frame" data-fit="circle">
+              <img class="hero-img" alt="" />
+              <div class="placeholder" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="17 8 12 3 7 8"></polyline>
+                  <line x1="12" y1="3" x2="12" y2="15"></line>
+                </svg>
+                <span>Subir foto</span>
+              </div>
+              <div class="upload-overlay" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="17 8 12 3 7 8"></polyline>
+                  <line x1="12" y1="3" x2="12" y2="15"></line>
+                </svg>
+                <span>Cambiar foto</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      this._favBtn = this.shadowRoot.querySelector('.fav-btn');
+      this._fileInput = this.shadowRoot.querySelector('.file-input');
+      this._media = this.shadowRoot.querySelector('.hero-media');
+      this._frame = this.shadowRoot.querySelector('.hero-frame');
+      this._img = this.shadowRoot.querySelector('.hero-img');
+      this._placeholder = this.shadowRoot.querySelector('.placeholder');
+
+      this._img.addEventListener('error', () => {
+        this._img.classList.add('is-hidden');
+        this._placeholder.classList.add('is-visible');
+      });
+      this._img.addEventListener('load', () => {
+        this._img.classList.remove('is-hidden');
+        this._placeholder.classList.remove('is-visible');
+      });
+
+      this.shadowRoot.querySelector('.back-btn').addEventListener('click', () => {
+        this.dispatchEvent(new CustomEvent('back-click', { bubbles: true, composed: true }));
+      });
+
+      this._favBtn.addEventListener('click', () => {
+        const next = !this.hasAttribute('favorite');
+        if (next) this.setAttribute('favorite', '');
+        else this.removeAttribute('favorite');
+        this.dispatchEvent(new CustomEvent('favorite-toggle', {
+          detail: { active: next },
+          bubbles: true,
+          composed: true
+        }));
+      });
+
+      this._media.addEventListener('click', () => {
+        if (!this.hasAttribute('editable')) return;
+        this._fileInput.value = '';
+        this._fileInput.click();
+      });
+
+      this._fileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) this._handleFile(file);
+      });
+
+      ['dragenter', 'dragover'].forEach((ev) => {
+        this._media.addEventListener(ev, (e) => {
+          if (!this.hasAttribute('editable')) return;
+          e.preventDefault();
+          e.stopPropagation();
+          this._media.classList.add('is-dragover');
+        });
+      });
+
+      ['dragleave', 'drop'].forEach((ev) => {
+        this._media.addEventListener(ev, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          this._media.classList.remove('is-dragover');
+        });
+      });
+
+      this._media.addEventListener('drop', (e) => {
+        if (!this.hasAttribute('editable')) return;
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) this._handleFile(file);
+      });
+    }
+
+    _sync() {
+      const src = this.getAttribute('src') || '';
+      const fit = this.getAttribute('fit') === 'cutout' ? 'cutout' : 'circle';
+      const isFav = this.hasAttribute('favorite');
+      const isEditable = this.hasAttribute('editable');
+
+      this._favBtn.classList.toggle('is-active', isFav);
+      this._favBtn.setAttribute('aria-pressed', String(isFav));
+      this._media.setAttribute('data-editable', String(isEditable));
+      this._frame.setAttribute('data-fit', fit);
+
+      if (src) {
+        if (this._img.getAttribute('src') !== src) {
+          this._img.classList.remove('is-hidden');
+          this._placeholder.classList.remove('is-visible');
+          this._img.setAttribute('src', src);
+        }
+        this._img.setAttribute('alt', this.getAttribute('alt') || 'Producto');
+      } else {
+        this._img.classList.add('is-hidden');
+        this._placeholder.classList.add('is-visible');
+      }
+    }
+  }
+
+  /* =========================================================================
+   * 5. <artisan-variant-stepper>
+   * Atributos: sizes="Pequeño:160 ml:0|Mediano:240 ml:3.5|Grande:320 ml:6.5",
+   *            selected="Pequeño", qty="1", about="Texto completo...",
+   *            meta-label="Volumen"
+   * Eventos: "variant-change" ({ size, meta, deltaPrice }), "qty-change" ({ qty })
+   * ========================================================================= */
+  class ArtisanVariantStepper extends HTMLElement {
+    static get observedAttributes() {
+      return ['sizes', 'selected', 'qty', 'about', 'meta-label'];
+    }
+
+    constructor() {
+      super();
+      this.attachShadow({ mode: 'open' });
+      this._rendered = false;
+      this._expanded = false;
+    }
+
+    connectedCallback() {
+      if (!this._rendered) {
+        this._render();
+        this._rendered = true;
+      }
+      this._sync();
+    }
+
+    attributeChangedCallback(name) {
+      if (!this._rendered) return;
+      if (name === 'about') this._expanded = false;
+      this._sync();
+    }
+
+    _parseSizes(raw) {
+      const def = 'Pequeño:160 ml:0|Mediano:240 ml:3.5|Grande:320 ml:6.5';
+      return (raw || def).split('|').map((chunk) => {
+        const [size = 'Mediano', meta = '240 ml', delta = '0'] = chunk.split(':');
+        return { size: size.trim(), meta: meta.trim(), deltaPrice: parseFloat(delta) || 0 };
+      });
+    }
+
+    _render() {
+      this.shadowRoot.innerHTML = `
+        <style>
+          :host {
+            display: block;
+            width: 100%;
+            font-family: ${FONT_STACK};
+          }
+          .label {
+            margin: 0 0 9px;
+            font-size: 13.5px;
+            font-weight: 700;
+            letter-spacing: -0.015em;
+            color: #1C1612;
+          }
+          .sizes-row {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+          }
+          .size-pill {
+            border: none;
+            background: #F3F1EE;
+            color: #1C1612;
+            font-family: inherit;
+            font-size: 12.5px;
+            font-weight: 600;
+            height: 38px;
+            border-radius: 999px;
+            cursor: pointer;
+            transition: background-color 0.2s ease, color 0.2s ease, transform 0.14s ease;
+          }
+          .size-pill:hover:not(.is-active) {
+            background: #EAE6E1;
+          }
+          .size-pill:active {
+            transform: scale(0.96);
+          }
+          .size-pill.is-active {
+            background: #C8996B;
+            color: #FFFFFF;
+          }
+
+          .about-box {
+            margin-top: 16px;
+          }
+          .about-text {
+            margin: 0;
+            font-size: 12.5px;
+            line-height: 1.56;
+            color: #8B8178;
+          }
+          .toggle-more {
+            border: none;
+            background: transparent;
+            padding: 0;
+            margin-left: 4px;
+            font-family: inherit;
+            font-size: 12.5px;
+            font-weight: 700;
+            color: #1C1612;
+            cursor: pointer;
+          }
+
+          .bottom-row {
+            margin-top: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+          }
+          .meta-line {
+            font-size: 13.5px;
+            color: #8B8178;
+          }
+          .meta-line strong {
+            color: #1C1612;
+            font-weight: 700;
+            margin-left: 5px;
+            font-variant-numeric: tabular-nums;
+          }
+          .stepper {
+            display: inline-flex;
+            align-items: center;
+            height: 36px;
+            padding: 0 5px;
+            gap: 4px;
+            border-radius: 999px;
+            background: #FFFFFF;
+            border: 1px solid rgba(28, 22, 18, 0.16);
+          }
+          .step-btn {
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            border: none;
+            background: transparent;
+            color: #1C1612;
+            cursor: pointer;
+            display: grid;
+            place-items: center;
+            padding: 0;
+            transition: background-color 0.16s ease;
+          }
+          .step-btn:hover {
+            background: #F3F1EE;
+          }
+          .step-btn svg {
+            width: 13px;
+            height: 13px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 1.9;
+            stroke-linecap: round;
+          }
+          .qty-val {
+            min-width: 24px;
+            text-align: center;
+            font-size: 13.5px;
+            font-weight: 700;
+            color: #1C1612;
+            font-variant-numeric: tabular-nums;
+          }
+        </style>
+
+        <div class="label">Tamaño</div>
+        <div class="sizes-row" role="radiogroup" aria-label="Tamaño"></div>
+
+        <div class="about-box">
+          <div class="label">Acerca de</div>
+          <p class="about-text">
+            <span class="about-copy"></span>
+            <button type="button" class="toggle-more"></button>
+          </p>
+        </div>
+
+        <div class="bottom-row">
+          <div class="meta-line">
+            <span class="meta-label">Volumen</span>
+            <strong class="meta-val">160 ml</strong>
+          </div>
+          <div class="stepper" aria-label="Selector de cantidad">
+            <button type="button" class="step-btn step-minus" aria-label="Reducir">
+              <svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            </button>
+            <span class="qty-val">1</span>
+            <button type="button" class="step-btn step-plus" aria-label="Aumentar">
+              <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            </button>
+          </div>
+        </div>
+      `;
+
+      this._sizesRow = this.shadowRoot.querySelector('.sizes-row');
+      this._aboutCopy = this.shadowRoot.querySelector('.about-copy');
+      this._toggleMore = this.shadowRoot.querySelector('.toggle-more');
+      this._metaLabel = this.shadowRoot.querySelector('.meta-label');
+      this._metaVal = this.shadowRoot.querySelector('.meta-val');
+      this._qtyVal = this.shadowRoot.querySelector('.qty-val');
+
+      this._toggleMore.addEventListener('click', () => {
+        this._expanded = !this._expanded;
+        this._syncAbout();
+      });
+
+      const stepQty = (delta) => {
+        const current = Math.max(1, parseInt(this.getAttribute('qty') || '1', 10) || 1);
+        const next = Math.max(1, Math.min(25, current + delta));
+        if (next === current) return;
+        this.setAttribute('qty', String(next));
+        this.dispatchEvent(new CustomEvent('qty-change', {
+          detail: { qty: next },
+          bubbles: true,
+          composed: true
+        }));
+      };
+
+      this.shadowRoot.querySelector('.step-minus').addEventListener('click', () => stepQty(-1));
+      this.shadowRoot.querySelector('.step-plus').addEventListener('click', () => stepQty(1));
+    }
+
+    _syncAbout() {
+      const fullText = (this.getAttribute('about') || '').trim();
+      const limit = 104;
+      if (fullText.length <= limit) {
+        this._aboutCopy.textContent = fullText;
+        this._toggleMore.style.display = 'none';
+        return;
+      }
+      this._toggleMore.style.display = 'inline';
+      if (this._expanded) {
+        this._aboutCopy.textContent = fullText;
+        this._toggleMore.textContent = 'Ver menos';
+      } else {
+        this._aboutCopy.textContent = fullText.slice(0, limit).trim() + '...';
+        this._toggleMore.textContent = 'Ver más';
+      }
+    }
+
+    _sync() {
+      const sizes = this._parseSizes(this.getAttribute('sizes'));
+      const selected = this.getAttribute('selected') || sizes[0].size;
+      const activeObj = sizes.find((s) => s.size === selected) || sizes[0];
+      const qty = Math.max(1, parseInt(this.getAttribute('qty') || '1', 10) || 1);
+
+      this._metaLabel.textContent = this.getAttribute('meta-label') || 'Volumen';
+      this._metaVal.textContent = activeObj.meta;
+      this._qtyVal.textContent = String(qty);
+
+      this._sizesRow.innerHTML = '';
+      sizes.forEach((item) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `size-pill ${item.size === activeObj.size ? 'is-active' : ''}`;
+        btn.textContent = item.size;
+        btn.addEventListener('click', () => {
+          this.setAttribute('selected', item.size);
+          this.dispatchEvent(new CustomEvent('variant-change', {
+            detail: { size: item.size, meta: item.meta, deltaPrice: item.deltaPrice },
+            bubbles: true,
+            composed: true
+          }));
+        });
+        this._sizesRow.appendChild(btn);
+      });
+
+      this._syncAbout();
+    }
+  }
+
+  /* =========================================================================
+   * 6. <artisan-checkout-bar>
+   * Atributos: count="0", label="Comprar ahora"
+   * Eventos: "bag-click", "buy-now"
+   * ========================================================================= */
+  class ArtisanCheckoutBar extends HTMLElement {
+    static get observedAttributes() {
+      return ['count', 'label'];
+    }
+
+    constructor() {
+      super();
+      this.attachShadow({ mode: 'open' });
+      this._rendered = false;
+    }
+
+    connectedCallback() {
+      if (!this._rendered) {
+        this._render();
+        this._rendered = true;
+      }
+      this._sync();
+    }
+
+    attributeChangedCallback() {
+      if (this._rendered) this._sync();
+    }
+
+    _render() {
+      this.shadowRoot.innerHTML = `
+        <style>
+          :host {
+            display: block;
+            width: 100%;
+            font-family: ${FONT_STACK};
+          }
+          .row {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            width: 100%;
+          }
+          .bag-btn {
+            position: relative;
+            width: 52px;
+            height: 52px;
+            border-radius: 50%;
+            border: 1px solid rgba(28, 22, 18, 0.14);
+            background: #FFFFFF;
+            color: #1C1612;
+            cursor: pointer;
+            display: grid;
+            place-items: center;
+            padding: 0;
+            flex-shrink: 0;
+            transition: border-color 0.2s ease, transform 0.15s ease;
+          }
+          .bag-btn:hover {
+            border-color: #C8996B;
+          }
+          .bag-btn:active {
+            transform: scale(0.94);
+          }
+          .bag-btn svg {
+            width: 20px;
+            height: 20px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 1.75;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+          }
+          .badge {
+            position: absolute;
+            top: -2px;
+            right: -2px;
+            min-width: 18px;
+            height: 18px;
+            padding: 0 4px;
+            border-radius: 999px;
+            background: #C8996B;
+            color: #FFFFFF;
+            font-size: 10px;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            border: 2px solid #FFFFFF;
+            display: none;
+            align-items: center;
+            justify-content: center;
+          }
+          .badge.is-visible {
+            display: inline-flex;
+          }
+          .buy-btn {
+            flex: 1;
+            height: 52px;
+            border-radius: 999px;
+            border: none;
+            background: #C8996B;
+            color: #FFFFFF;
+            font-family: inherit;
+            font-size: 15px;
+            font-weight: 600;
+            letter-spacing: -0.01em;
+            cursor: pointer;
+            transition: background-color 0.2s ease, transform 0.15s ease;
+          }
+          .buy-btn:hover {
+            background: #B88656;
+          }
+          .buy-btn:active {
+            transform: scale(0.98);
+          }
+        </style>
+        <div class="row">
+          <button type="button" class="bag-btn" aria-label="Abrir bolsa">
+            <svg viewBox="0 0 24 24">
+              <path d="M6 7h12l1 13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L6 7z"></path>
+              <path d="M9 7V5a3 3 0 0 1 6 0v2"></path>
+            </svg>
+            <span class="badge">0</span>
+          </button>
+          <button type="button" class="buy-btn">Comprar ahora</button>
+        </div>
+      `;
+
+      this._badge = this.shadowRoot.querySelector('.badge');
+      this._buyBtn = this.shadowRoot.querySelector('.buy-btn');
+
+      this.shadowRoot.querySelector('.bag-btn').addEventListener('click', () => {
+        this.dispatchEvent(new CustomEvent('bag-click', { bubbles: true, composed: true }));
+      });
+      this._buyBtn.addEventListener('click', () => {
+        this.dispatchEvent(new CustomEvent('buy-now', { bubbles: true, composed: true }));
+      });
+    }
+
+    _sync() {
+      const count = Math.max(0, parseInt(this.getAttribute('count') || '0', 10) || 0);
+      this._badge.textContent = String(count);
+      this._badge.classList.toggle('is-visible', count > 0);
+      this._buyBtn.textContent = this.getAttribute('label') || 'Comprar ahora';
+    }
+  }
+
+  if (!customElements.get('artisan-search-bar')) customElements.define('artisan-search-bar', ArtisanSearchBar);
+  if (!customElements.get('artisan-category-pills')) customElements.define('artisan-category-pills', ArtisanCategoryPills);
+  if (!customElements.get('artisan-popout-card')) customElements.define('artisan-popout-card', ArtisanPopoutCard);
+  if (!customElements.get('artisan-curved-hero')) customElements.define('artisan-curved-hero', ArtisanCurvedHero);
+  if (!customElements.get('artisan-variant-stepper')) customElements.define('artisan-variant-stepper', ArtisanVariantStepper);
+  if (!customElements.get('artisan-checkout-bar')) customElements.define('artisan-checkout-bar', ArtisanCheckoutBar);
+})();

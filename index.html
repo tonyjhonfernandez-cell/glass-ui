@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Glass UI — Catálogo Interactivo</title>
-  <script src="./glass-ui.js?v=6" defer></script>
+  <script src="./glass-ui.js?v=7" defer></script>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -119,6 +119,26 @@
     <market-pill-nav variant="light" layout="mobile" accent="#10b981" active="pedidos"></market-pill-nav>
   </section>
 
+  <header><h1 style="font-size:20px">División Artisan</h1><p>Tienda cálida: crema, espresso y caramelo.</p></header>
+  <main class="grid">
+    <section class="card" style="background:#FAF8F5;align-items:stretch;gap:16px">
+      <h2 style="color:#8B8178">Catálogo</h2>
+      <artisan-search-bar placeholder="Buscar café..."></artisan-search-bar>
+      <artisan-category-pills active="Todos"></artisan-category-pills>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px">
+        <artisan-popout-card item-id="c1" title="Cappuccino" rating="4.9" meta="160 ml" price="9.5" editable selected></artisan-popout-card>
+        <artisan-popout-card item-id="c2" title="Latte" rating="4.7" meta="240 ml" price="11" editable></artisan-popout-card>
+      </div>
+    </section>
+    <section class="card" style="background:#FAF8F5;align-items:stretch;gap:16px;padding:0 0 20px;overflow:hidden">
+      <artisan-curved-hero editable alt="Cappuccino"></artisan-curved-hero>
+      <div style="padding:0 20px;display:flex;flex-direction:column;gap:18px">
+        <artisan-variant-stepper about="Espresso doble con leche texturizada y una fina capa de espuma sedosa, preparado con granos de origen único tostados artesanalmente en pequeños lotes."></artisan-variant-stepper>
+        <artisan-checkout-bar count="2"></artisan-checkout-bar>
+      </div>
+    </section>
+  </main>
+
   <div class="log" id="eventLog">Interactúa con cualquier componente para ver sus eventos...</div>
 
   <script>
@@ -133,6 +153,17 @@
     document.addEventListener('market-click', (e) => { log.textContent = `[evento: market-click] active = ${e.detail.active}, count = ${e.detail.count}`; });
     document.addEventListener('nav-change', (e) => { log.textContent = `[evento: nav-change] id = "${e.detail.id}", index = ${e.detail.index}`; });
     document.addEventListener('brand-click', (e) => { log.textContent = `[evento: brand-click] variant = "${e.detail.variant}", active = "${e.detail.active}"`; });
+    document.addEventListener('search-change', (e) => { log.textContent = `[evento: search-change] ${JSON.stringify(e.detail || {})}`; });
+    document.addEventListener('category-change', (e) => { log.textContent = `[evento: category-change] ${JSON.stringify(e.detail || {})}`; });
+    document.addEventListener('card-select', (e) => { log.textContent = `[evento: card-select] ${JSON.stringify(e.detail || {})}`; });
+    document.addEventListener('quick-add', (e) => { log.textContent = `[evento: quick-add] ${JSON.stringify(e.detail || {})}`; });
+    document.addEventListener('image-upload', (e) => { log.textContent = `[evento: image-upload] ${JSON.stringify(e.detail || {})}`; });
+    document.addEventListener('back-click', (e) => { log.textContent = `[evento: back-click] ${JSON.stringify(e.detail || {})}`; });
+    document.addEventListener('favorite-toggle', (e) => { log.textContent = `[evento: favorite-toggle] ${JSON.stringify(e.detail || {})}`; });
+    document.addEventListener('variant-change', (e) => { log.textContent = `[evento: variant-change] ${JSON.stringify(e.detail || {})}`; });
+    document.addEventListener('qty-change', (e) => { log.textContent = `[evento: qty-change] ${JSON.stringify(e.detail || {})}`; });
+    document.addEventListener('bag-click', (e) => { log.textContent = `[evento: bag-click] ${JSON.stringify(e.detail || {})}`; });
+    document.addEventListener('buy-now', (e) => { log.textContent = `[evento: buy-now] ${JSON.stringify(e.detail || {})}`; });
     document.addEventListener('confirm', (e) => {
       log.textContent = `[evento: confirm] mode = "${e.detail.mode}", label = "${e.detail.label}"`;
     });
