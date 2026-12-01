@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Glass UI — Catálogo Interactivo</title>
-  <script src="./glass-ui.js?v=8" defer></script>
+  <script src="./glass-ui.js?v=9" defer></script>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -139,6 +139,17 @@
     </section>
   </main>
 
+  <header><h1 style="font-size:20px">División Icon Foundry</h1><p>Íconos SVG animados. Pasa el ratón o toca para animar.</p></header>
+  <main class="grid">
+    <section class="card"><h2>icon="carrier-bird"</h2>
+      <div style="display:flex;gap:28px;align-items:center;flex-wrap:wrap;justify-content:center">
+        <foundry-icon icon="carrier-bird" size="64"></foundry-icon>
+        <foundry-icon icon="carrier-bird" size="96" accent="#ff6a00"></foundry-icon>
+        <span style="background:#F3F1EE;border-radius:16px;padding:12px;line-height:0"><foundry-icon icon="carrier-bird" size="64" accent="#C8996B" ink="#1C1612"></foundry-icon></span>
+      </div>
+    </section>
+  </main>
+
   <div class="log" id="eventLog">Interactúa con cualquier componente para ver sus eventos...</div>
 
   <script>
@@ -164,6 +175,7 @@
     document.addEventListener('qty-change', (e) => { log.textContent = `[evento: qty-change] ${JSON.stringify(e.detail || {})}`; });
     document.addEventListener('bag-click', (e) => { log.textContent = `[evento: bag-click] ${JSON.stringify(e.detail || {})}`; });
     document.addEventListener('buy-now', (e) => { log.textContent = `[evento: buy-now] ${JSON.stringify(e.detail || {})}`; });
+    document.addEventListener('icon-click', (e) => { log.textContent = `[evento: icon-click] icon = "${e.detail.icon}"`; });
     document.addEventListener('confirm', (e) => {
       log.textContent = `[evento: confirm] mode = "${e.detail.mode}", label = "${e.detail.label}"`;
     });

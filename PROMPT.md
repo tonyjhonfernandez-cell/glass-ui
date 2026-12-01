@@ -17,3 +17,6 @@ División Artisan (crema/espresso/caramelo):
 - `<artisan-curved-hero src="" fit="circle|cutout" favorite editable alt="">` -> `back-click`, `favorite-toggle` (`active`), `image-upload` (`file`, `url`)
 - `<artisan-variant-stepper sizes="Pequeño:160 ml:0|Mediano:240 ml:3.5" selected="" qty="1" about="" meta-label="Volumen">` -> `variant-change` (`size`, `meta`, `deltaPrice`), `qty-change` (`qty`)
 - `<artisan-checkout-bar count="0" label="Comprar ahora">` -> `bag-click`, `buy-now`
+
+División Icon Foundry (SVG animado):
+- `<foundry-icon icon="carrier-bird" size="64" accent="#94A3B8" ink="#F3F4F6" duration="1.5" label="">` -> anima en hover/focus/tap; evento `icon-click` (`e.detail.icon`)
