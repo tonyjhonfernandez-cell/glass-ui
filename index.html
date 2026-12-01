@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Glass UI — Catálogo Interactivo</title>
-  <script src="./glass-ui.js?v=4" defer></script>
+  <script src="./glass-ui.js?v=5" defer></script>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -102,6 +102,13 @@
   <main class="grid">
     <section class="card"><h2>theme="light"</h2><glass-product-card theme="light" title="Silla Lounge Nórdica" subtitle="Muebles" price="S/ 489" old-price="S/ 590" badge="-17%" rating="4.8"></glass-product-card></section>
     <section class="card"><h2>theme="warm"</h2><glass-product-card theme="warm" title="Taza de Cerámica Artesanal" subtitle="Cocina" price="S/ 39" badge="Nuevo" rating="4.6"></glass-product-card></section>
+    <section class="card"><h2>&lt;market-tactile-icon&gt;</h2>
+      <div style="display:flex;gap:18px;align-items:center">
+        <market-tactile-icon id="mti" housing="light" size="96"></market-tactile-icon>
+        <market-tactile-icon housing="dark" size="96" count="3"></market-tactile-icon>
+      </div>
+      <button type="button" onclick="document.getElementById('mti').count++" style="all:unset;cursor:pointer;font-size:12px;color:#ff9c54;border:1px solid rgba(255,255,255,.1);padding:6px 12px;border-radius:999px">+1 producto</button>
+    </section>
     <section class="card"><h2>theme="dark"</h2><glass-product-card theme="dark" title="Auriculares Inalámbricos Pro" subtitle="Audio" price="S/ 699" cta="Comprar"></glass-product-card></section>
   </main>
 
@@ -116,6 +123,7 @@
     document.addEventListener('complete', (e) => { log.textContent = `[evento: complete] mode = "${e.detail.mode}", label = "${e.detail.label}"`; });
     document.addEventListener('add-to-cart', (e) => { log.textContent = `[evento: add-to-cart] title = "${e.detail.title}", price = "${e.detail.price}"`; });
     document.addEventListener('favorite', (e) => { log.textContent = `[evento: favorite] title = "${e.detail.title}", active = ${e.detail.active}`; });
+    document.addEventListener('market-click', (e) => { log.textContent = `[evento: market-click] active = ${e.detail.active}, count = ${e.detail.count}`; });
     document.addEventListener('confirm', (e) => {
       log.textContent = `[evento: confirm] mode = "${e.detail.mode}", label = "${e.detail.label}"`;
     });

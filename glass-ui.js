@@ -2097,3 +2097,497 @@ if (!customElements.get('glass-product-card')) {
   customElements.define('glass-product-card', GlassProductCard);
 }
 })();
+
+/* ===== División Shop: <market-tactile-icon> ===== */
+(() => {
+/* =========================================================================
+ * <market-tactile-icon> — Ícono Táctil 3D de Tienda (Shadow DOM, cero texto)
+ * Atributos:
+ *   active            -> booleano; enciende el domo en verde esmeralda
+ *   count="0"         -> entero >= 0; si es > 0 enciende el botón en verde
+ *   housing="light|dark" -> acabado de carcasa squircle (cerámica / grafito)
+ *   size="64"         -> tamaño en px (escala proporcionalmente sin perder nitidez)
+ * Método público:
+ *   pulse()           -> dispara latido elástico y onda radial verde en el domo
+ * Evento:
+ *   "market-click"    -> e.detail = { active: boolean, count: number }
+ * ========================================================================= */
+class MarketTactileIcon extends HTMLElement {
+  static get observedAttributes() {
+    return ['active', 'count', 'housing', 'size'];
+  }
+
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+    this._rendered = false;
+    this._wasActive = false;
+    this._prevCount = 0;
+    this._audioCtx = null;
+    this._uid = 'mti-' + Math.random().toString(36).slice(2, 9);
+  }
+
+  get count() {
+    return Math.max(0, parseInt(this.getAttribute('count') || '0', 10) || 0);
+  }
+
+  set count(val) {
+    const clean = Math.max(0, parseInt(val, 10) || 0);
+    this.setAttribute('count', String(clean));
+  }
+
+  get isActive() {
+    return this.hasAttribute('active') || this.count > 0;
+  }
+
+  connectedCallback() {
+    if (!this._rendered) {
+      this._render();
+      this._rendered = true;
+    }
+    this._sync(false);
+  }
+
+  attributeChangedCallback(name, oldVal, newVal) {
+    if (!this._rendered || oldVal === newVal) return;
+    this._sync(name === 'active' || name === 'count');
+  }
+
+  /**
+   * Dispara la micro-animación elástica de latido y la onda verde radial.
+   */
+  pulse() {
+    if (!this._rendered || !this._dome || !this._wave) return;
+    this._dome.classList.remove('is-pulsing');
+    this._wave.classList.remove('is-rippling');
+    void this._dome.offsetWidth;
+    this._dome.classList.add('is-pulsing');
+    this._wave.classList.add('is-rippling');
+  }
+
+  _playClickSound(isOn) {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!this._audioCtx) this._audioCtx = new Ctx();
+      if (this._audioCtx.state === 'suspended') this._audioCtx.resume();
+
+      const now = this._audioCtx.currentTime;
+      const osc = this._audioCtx.createOscillator();
+      const gain = this._audioCtx.createGain();
+
+      // Clic mecánico táctil corto y limpio
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(isOn ? 320 : 210, now);
+      osc.frequency.exponentialRampToValueAtTime(isOn ? 120 : 82, now + 0.042);
+
+      gain.gain.setValueAtTime(0.055, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.048);
+
+      osc.connect(gain);
+      gain.connect(this._audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.052);
+    } catch (_) {}
+  }
+
+  _render() {
+    const weaveId = `${this._uid}-weave`;
+    const iconWeaveId = `${this._uid}-icon-weave`;
+
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host {
+          display: inline-block;
+          vertical-align: middle;
+          line-height: 0;
+          user-select: none;
+          -webkit-user-select: none;
+          -webkit-tap-highlight-color: transparent;
+          --size: 180px;
+        }
+
+        /* Unidad base escalable: 1em = 1% del tamaño total (--size) */
+        .housing {
+          position: relative;
+          width: var(--size);
+          height: var(--size);
+          font-size: calc(var(--size) / 100);
+          border-radius: 24%;
+          border: none;
+          padding: 0;
+          margin: 0;
+          cursor: pointer;
+          outline: none;
+          display: grid;
+          place-items: center;
+          transition:
+            box-shadow 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+            transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+            background 0.35s ease;
+        }
+
+        .housing:focus-visible {
+          outline: 2.2em solid rgba(16, 185, 129, 0.55);
+          outline-offset: 2.5em;
+        }
+
+        /* ==============================================================
+           CARCASA EXTERIOR: SQUIRCLE MATE 3D (LIGHT & DARK)
+           ============================================================== */
+        .housing[data-housing="light"] {
+          background:
+            radial-gradient(circle at 28% 16%, rgba(255, 255, 255, 0.96) 0%, rgba(240, 242, 246, 0.4) 42%, transparent 72%),
+            linear-gradient(155deg, #f5f6f9 0%, #e4e7ed 50%, #cfd4de 100%);
+          box-shadow:
+            0 12em 24em -6em rgba(18, 24, 38, 0.24),
+            0 4em 9em -2em rgba(18, 24, 38, 0.14),
+            inset 0 1.8em 2.6em rgba(255, 255, 255, 0.96),
+            inset 1.2em 1.2em 2.2em rgba(255, 255, 255, 0.65),
+            inset 0 -3.2em 5.5em rgba(140, 149, 166, 0.48),
+            inset 0 0 0 0.7em rgba(255, 255, 255, 0.55);
+        }
+
+        .housing[data-housing="light"].is-active {
+          box-shadow:
+            0 12em 26em -5em rgba(18, 24, 38, 0.24),
+            0 10em 28em -4em rgba(16, 185, 129, 0.34),
+            0 4em 9em -2em rgba(18, 24, 38, 0.12),
+            inset 0 1.8em 2.6em rgba(255, 255, 255, 0.98),
+            inset 0 -3.2em 5.5em rgba(125, 148, 145, 0.42),
+            inset 0 0 0 0.7em rgba(255, 255, 255, 0.65);
+        }
+
+        .housing[data-housing="dark"] {
+          background:
+            radial-gradient(circle at 28% 16%, rgba(255, 255, 255, 0.11) 0%, transparent 56%),
+            linear-gradient(155deg, #343943 0%, #242830 52%, #171a20 100%);
+          box-shadow:
+            0 14em 28em -6em rgba(0, 0, 0, 0.72),
+            0 4em 10em -2em rgba(0, 0, 0, 0.52),
+            inset 0 1.5em 2.2em rgba(255, 255, 255, 0.16),
+            inset 0 -3.2em 5.5em rgba(0, 0, 0, 0.72),
+            inset 0 0 0 0.7em rgba(255, 255, 255, 0.06);
+        }
+
+        .housing[data-housing="dark"].is-active {
+          box-shadow:
+            0 14em 28em -6em rgba(0, 0, 0, 0.75),
+            0 10em 32em -3em rgba(16, 229, 139, 0.36),
+            0 4em 10em -2em rgba(0, 0, 0, 0.5),
+            inset 0 1.5em 2.2em rgba(255, 255, 255, 0.19),
+            inset 0 -3.2em 5.5em rgba(0, 0, 0, 0.72),
+            inset 0 0 0 0.7em rgba(34, 229, 139, 0.16);
+        }
+
+        /* ==============================================================
+           CAVIDAD CIRCULAR HUNDIDA (WELL) CON AMBIENT OCCLUSION
+           ============================================================== */
+        .well {
+          position: relative;
+          width: 75%;
+          height: 75%;
+          border-radius: 50%;
+          display: grid;
+          place-items: center;
+          transition: box-shadow 0.42s ease, background 0.42s ease;
+        }
+
+        .housing[data-housing="light"] .well {
+          background: linear-gradient(180deg, #b8bec9 0%, #d4d8e0 55%, #eceff4 100%);
+          box-shadow:
+            inset 0 4.5em 8em rgba(18, 24, 38, 0.42),
+            inset 0 1.5em 3em rgba(18, 24, 38, 0.32),
+            0 1.8em 2.6em rgba(255, 255, 255, 0.92),
+            0 -1.2em 2.4em rgba(120, 128, 144, 0.32);
+        }
+
+        .housing[data-housing="light"].is-active .well {
+          box-shadow:
+            inset 0 4.5em 8em rgba(4, 60, 42, 0.48),
+            inset 0 0 7em rgba(34, 229, 139, 0.42),
+            0 1.8em 3em rgba(255, 255, 255, 0.94),
+            0 0 6em rgba(16, 185, 129, 0.24);
+        }
+
+        .housing[data-housing="dark"] .well {
+          background: linear-gradient(180deg, #0b0d11 0%, #15181e 60%, #242832 100%);
+          box-shadow:
+            inset 0 4.8em 9em rgba(0, 0, 0, 0.92),
+            inset 0 1.4em 2.6em rgba(0, 0, 0, 0.8),
+            0 1.6em 2.4em rgba(255, 255, 255, 0.11),
+            0 -1.2em 2.4em rgba(0, 0, 0, 0.65);
+        }
+
+        .housing[data-housing="dark"].is-active .well {
+          box-shadow:
+            inset 0 4.8em 9em rgba(0, 0, 0, 0.88),
+            inset 0 0 8.5em rgba(34, 229, 139, 0.45),
+            0 1.6em 2.6em rgba(34, 229, 139, 0.18),
+            0 0 8em rgba(16, 185, 129, 0.28);
+        }
+
+        /* ==============================================================
+           BOTÓN CIRCULAR ABOMBADO (DOME) CON TEXTURA MICRO-TEJIDA 3D
+           ============================================================== */
+        .dome {
+          position: relative;
+          width: 90.5%;
+          height: 90.5%;
+          border-radius: 50%;
+          overflow: hidden;
+          display: grid;
+          place-items: center;
+          /* Estado apagado / reposo */
+          background:
+            radial-gradient(circle at 46% 30%, #4b515d 0%, #2f343e 44%, #1d2027 78%, #111318 100%);
+          box-shadow:
+            0 3.2em 6em rgba(0, 0, 0, 0.56),
+            0 1.2em 2.4em rgba(0, 0, 0, 0.42),
+            inset 0 2.2em 4.5em rgba(255, 255, 255, 0.14),
+            inset 0 -5.5em 10em rgba(0, 0, 0, 0.68),
+            inset 0 0 0 0.8em rgba(0, 0, 0, 0.35);
+          transform: scale(1) translateY(0);
+          transition:
+            transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+            box-shadow 0.28s ease;
+        }
+
+        /* Capa de encendido en verde esmeralda/lima con transición orgánica */
+        .dome-green-layer {
+          position: absolute;
+          inset: 0;
+          border-radius: 50%;
+          background:
+            radial-gradient(circle at 45% 28%, #57ffae 0%, #22e58b 24%, #10b981 55%, #057a55 82%, #024933 100%);
+          opacity: 0;
+          transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+          pointer-events: none;
+        }
+
+        .housing.is-active .dome {
+          box-shadow:
+            0 3.2em 7em rgba(3, 52, 36, 0.62),
+            0 0 9em rgba(34, 229, 139, 0.48),
+            inset 0 2.6em 5em rgba(210, 255, 232, 0.42),
+            inset 0 -5.8em 11em rgba(2, 56, 38, 0.72),
+            inset 0 0 0 0.8em rgba(3, 84, 58, 0.45);
+        }
+
+        .housing.is-active .dome-green-layer {
+          opacity: 1;
+        }
+
+        /* Física táctil al presionar: el domo se hunde físicamente */
+        .housing:active .dome,
+        .housing.is-pressed .dome {
+          transform: scale(0.95) translateY(1.2em);
+          box-shadow:
+            0 1em 2.4em rgba(0, 0, 0, 0.52),
+            inset 0 3.5em 7.5em rgba(0, 0, 0, 0.58),
+            inset 0 -2em 5em rgba(0, 0, 0, 0.45);
+        }
+
+        /* Latido elástico al entrar un producto nuevo */
+        .dome.is-pulsing {
+          animation: domeHeartbeat 0.52s cubic-bezier(0.22, 1.4, 0.36, 1);
+        }
+
+        @keyframes domeHeartbeat {
+          0%   { transform: scale(1); }
+          28%  { transform: scale(0.935); }
+          62%  { transform: scale(1.045); }
+          100% { transform: scale(1); }
+        }
+
+        /* Textura micro-tejida / knurled 3D (SVG Pattern) */
+        .weave-svg {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          pointer-events: none;
+          mix-blend-mode: overlay;
+          opacity: 0.72;
+          z-index: 2;
+        }
+
+        /* Sombreado esférico perimetral + brillo especular superior */
+        .dome-lighting {
+          position: absolute;
+          inset: 0;
+          border-radius: 50%;
+          pointer-events: none;
+          z-index: 3;
+          background:
+            radial-gradient(ellipse 58% 36% at 50% 18%, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.08) 55%, transparent 100%),
+            radial-gradient(circle at 50% 50%, transparent 56%, rgba(0, 0, 0, 0.36) 88%, rgba(0, 0, 0, 0.62) 100%);
+        }
+
+        /* Onda radial verde al pulsar o encender */
+        .pulse-wave {
+          position: absolute;
+          inset: 0;
+          border-radius: 50%;
+          pointer-events: none;
+          z-index: 4;
+          opacity: 0;
+          transform: scale(0.25);
+          background: radial-gradient(
+            circle,
+            rgba(255, 255, 255, 0.75) 0%,
+            rgba(110, 255, 190, 0.55) 38%,
+            rgba(16, 185, 129, 0) 72%
+          );
+        }
+
+        .pulse-wave.is-rippling {
+          animation: radialGreenWave 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        @keyframes radialGreenWave {
+          0%   { opacity: 0.95; transform: scale(0.22); }
+          100% { opacity: 0; transform: scale(1.38); }
+        }
+
+        /* ==============================================================
+           ÍCONO VECTORIAL DE TIENDA / MERCADO (CERO TEXTO)
+           ============================================================== */
+        .store-icon {
+          position: relative;
+          z-index: 5;
+          width: 53%;
+          height: 53%;
+          pointer-events: none;
+          opacity: 0.72;
+          filter: drop-shadow(0 2.2em 2.8em rgba(0, 0, 0, 0.45));
+          transition: opacity 0.38s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), filter 0.38s ease;
+        }
+
+        .housing.is-active .store-icon {
+          opacity: 0.98;
+          filter:
+            drop-shadow(0 2.2em 3.2em rgba(2, 60, 40, 0.52))
+            drop-shadow(0 0 2.5em rgba(255, 255, 255, 0.25));
+        }
+
+        .housing:active .store-icon,
+        .housing.is-pressed .store-icon {
+          transform: scale(0.97);
+        }
+      </style>
+
+      <button class="housing" type="button" data-housing="light" aria-label="Tienda">
+        <span class="well" aria-hidden="true">
+          <span class="dome">
+            <span class="dome-green-layer"></span>
+
+            <!-- Malla micro-tejida / romboidal 3D sobre el domo -->
+            <svg class="weave-svg" viewBox="0 0 200 200" preserveAspectRatio="none">
+              <defs>
+                <pattern id="${weaveId}" width="8" height="8" patternUnits="userSpaceOnUse">
+                  <path d="M0 4 L4 0 L8 4 L4 8 Z" fill="none" stroke="rgba(255,255,255,0.42)" stroke-width="0.95" />
+                  <path d="M0 4 L4 8 L8 4" fill="none" stroke="rgba(0,0,0,0.62)" stroke-width="0.95" />
+                  <circle cx="4" cy="4" r="0.85" fill="rgba(255,255,255,0.28)" />
+                </pattern>
+              </defs>
+              <circle cx="100" cy="100" r="100" fill="url(#${weaveId})" />
+            </svg>
+
+            <span class="dome-lighting"></span>
+            <span class="pulse-wave"></span>
+
+            <!-- Ícono de fachada de tienda/mercado con micro-textura sutil -->
+            <svg class="store-icon" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <pattern id="${iconWeaveId}" width="4.5" height="4.5" patternUnits="userSpaceOnUse">
+                  <path d="M0 2.25 L2.25 0 L4.5 2.25 L2.25 4.5 Z" fill="none" stroke="rgba(0,0,0,0.09)" stroke-width="0.65" />
+                </pattern>
+              </defs>
+
+              <!-- Silueta blanca mate principal -->
+              <g fill="#f4f6f8">
+                <!-- Barra superior horizontal del techo -->
+                <rect x="16" y="13" width="68" height="10" rx="4" />
+
+                <!-- Toldo con 5 franjas redondeadas -->
+                <path d="M16 27 H84 L91 49 C91.8 51.8 89.6 54.5 86.7 54.5 C83.8 54.5 81.5 52.3 81.2 49.4 L78.5 34 H72.5 L74.2 49.5 C74.5 52.4 72.2 54.5 69.3 54.5 C66.4 54.5 64.2 52.3 64 49.4 L62.6 34 H55.6 L56 49.5 C56.1 52.4 53.8 54.5 50.9 54.5 C48 54.5 45.7 52.4 45.8 49.5 L46.2 34 H39.2 L37.8 49.4 C37.6 52.3 35.4 54.5 32.5 54.5 C29.6 54.5 27.3 52.4 27.6 49.5 L29.3 34 H23.3 L20.6 49.4 C20.3 52.3 18 54.5 15.1 54.5 C12.2 54.5 10 51.8 10.8 49 L16 27 Z" />
+
+                <!-- Cuerpo de la tienda: ventana izquierda y puerta derecha -->
+                <path fill-rule="evenodd" d="M18 58 H82 V82 C82 85.3 79.3 88 76 88 H68 V64 C68 62.3 66.7 61 65 61 H54 C52.3 61 51 62.3 51 64 V88 H24 C20.7 88 18 85.3 18 82 V58 Z M26 63 V76 C26 77.7 27.3 79 29 79 H43 C44.7 79 46 77.7 46 76 V63 C46 61.3 44.7 60 43 60 H29 C27.3 60 26 61.3 26 63 Z" />
+              </g>
+
+              <!-- Textura tejida sutil superpuesta sobre el ícono -->
+              <g fill="url(#${iconWeaveId})">
+                <rect x="16" y="13" width="68" height="10" rx="4" />
+                <path d="M16 27 H84 L91 49 C91.8 51.8 89.6 54.5 86.7 54.5 C83.8 54.5 81.5 52.3 81.2 49.4 L78.5 34 H72.5 L74.2 49.5 C74.5 52.4 72.2 54.5 69.3 54.5 C66.4 54.5 64.2 52.3 64 49.4 L62.6 34 H55.6 L56 49.5 C56.1 52.4 53.8 54.5 50.9 54.5 C48 54.5 45.7 52.4 45.8 49.5 L46.2 34 H39.2 L37.8 49.4 C37.6 52.3 35.4 54.5 32.5 54.5 C29.6 54.5 27.3 52.4 27.6 49.5 L29.3 34 H23.3 L20.6 49.4 C20.3 52.3 18 54.5 15.1 54.5 C12.2 54.5 10 51.8 10.8 49 L16 27 Z" />
+                <path fill-rule="evenodd" d="M18 58 H82 V82 C82 85.3 79.3 88 76 88 H68 V64 C68 62.3 66.7 61 65 61 H54 C52.3 61 51 62.3 51 64 V88 H24 C20.7 88 18 85.3 18 82 V58 Z M26 63 V76 C26 77.7 27.3 79 29 79 H43 C44.7 79 46 77.7 46 76 V63 C46 61.3 44.7 60 43 60 H29 C27.3 60 26 61.3 26 63 Z" />
+              </g>
+            </svg>
+          </span>
+        </span>
+      </button>
+    `;
+
+    this._housing = this.shadowRoot.querySelector('.housing');
+    this._dome = this.shadowRoot.querySelector('.dome');
+    this._wave = this.shadowRoot.querySelector('.pulse-wave');
+
+    this._housing.addEventListener('click', () => {
+      this._playClickSound(this.isActive);
+      if (navigator.vibrate) {
+        try { navigator.vibrate(12); } catch (_) {}
+      }
+      this.dispatchEvent(new CustomEvent('market-click', {
+        detail: {
+          active: this.isActive,
+          count: this.count
+        },
+        bubbles: true,
+        composed: true
+      }));
+    });
+
+    this._housing.addEventListener('keydown', (e) => {
+      if (e.key === ' ' || e.key === 'Enter') {
+        this._housing.classList.add('is-pressed');
+      }
+    });
+    this._housing.addEventListener('keyup', () => {
+      this._housing.classList.remove('is-pressed');
+    });
+    this._housing.addEventListener('blur', () => {
+      this._housing.classList.remove('is-pressed');
+    });
+  }
+
+  _sync(allowPulse) {
+    const housing = this.getAttribute('housing') === 'dark' ? 'dark' : 'light';
+    const rawSize = parseFloat(this.getAttribute('size'));
+    const sizePx = Number.isFinite(rawSize) && rawSize >= 24 ? rawSize : 180;
+    const currentCount = this.count;
+    const activeNow = this.isActive;
+
+    this.style.setProperty('--size', `${sizePx}px`);
+    this._housing.setAttribute('data-housing', housing);
+    this._housing.classList.toggle('is-active', activeNow);
+    this._housing.setAttribute('aria-pressed', String(activeNow));
+    this._housing.setAttribute(
+      'aria-label',
+      activeNow ? `Tienda con productos (${currentCount})` : 'Tienda vacía'
+    );
+
+    // Disparar pulso automático al pasar de 0 a >0 o al incrementar count
+    if (allowPulse && ((activeNow && !this._wasActive) || currentCount > this._prevCount)) {
+      this.pulse();
+    }
+
+    this._wasActive = activeNow;
+    this._prevCount = currentCount;
+  }
+}
+
+if (!customElements.get('market-tactile-icon')) {
+  customElements.define('market-tactile-icon', MarketTactileIcon);
+}
+})();
