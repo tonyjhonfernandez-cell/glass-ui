@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Glass UI — Catálogo Interactivo</title>
-  <script src="./glass-ui.js?v=3" defer></script>
+  <script src="./glass-ui.js?v=4" defer></script>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -98,6 +98,13 @@
     </section>
   </main>
 
+  <header><h1 style="font-size:20px">División Shop</h1><p>Tarjetas de producto con cristal flotante.</p></header>
+  <main class="grid">
+    <section class="card"><h2>theme="light"</h2><glass-product-card theme="light" title="Silla Lounge Nórdica" subtitle="Muebles" price="S/ 489" old-price="S/ 590" badge="-17%" rating="4.8"></glass-product-card></section>
+    <section class="card"><h2>theme="warm"</h2><glass-product-card theme="warm" title="Taza de Cerámica Artesanal" subtitle="Cocina" price="S/ 39" badge="Nuevo" rating="4.6"></glass-product-card></section>
+    <section class="card"><h2>theme="dark"</h2><glass-product-card theme="dark" title="Auriculares Inalámbricos Pro" subtitle="Audio" price="S/ 699" cta="Comprar"></glass-product-card></section>
+  </main>
+
   <div class="log" id="eventLog">Interactúa con cualquier componente para ver sus eventos...</div>
 
   <script>
@@ -107,6 +114,8 @@
     });
     document.addEventListener('start', (e) => { if (e.target.localName==='glass-progress-btn') log.textContent = `[evento: start] mode = "${e.detail.mode}", icon = "${e.detail.icon}"`; });
     document.addEventListener('complete', (e) => { log.textContent = `[evento: complete] mode = "${e.detail.mode}", label = "${e.detail.label}"`; });
+    document.addEventListener('add-to-cart', (e) => { log.textContent = `[evento: add-to-cart] title = "${e.detail.title}", price = "${e.detail.price}"`; });
+    document.addEventListener('favorite', (e) => { log.textContent = `[evento: favorite] title = "${e.detail.title}", active = ${e.detail.active}`; });
     document.addEventListener('confirm', (e) => {
       log.textContent = `[evento: confirm] mode = "${e.detail.mode}", label = "${e.detail.label}"`;
     });

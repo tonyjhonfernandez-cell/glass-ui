@@ -1482,3 +1482,618 @@
         customElements.define('glass-progress-btn', GlassProgressBtn);
       }
     })();
+
+/* #####################################################################
+ * DIVISIÓN SHOP — componentes de tienda (cristal claro/cálido/oscuro)
+ * ##################################################################### */
+(() => {
+/* =========================================================================
+ * <glass-product-card> — Tarjeta de Producto con Cristal Flotante (Shadow DOM)
+ * Atributos:
+ *   title, subtitle, price, old-price, badge, rating, image,
+ *   theme="light|warm|dark", cta="Añadir"
+ * Eventos (bubbles: true, composed: true):
+ *   "add-to-cart" -> e.detail = { title, price, subtitle }
+ *   "favorite"    -> e.detail = { title, active: boolean }
+ * ========================================================================= */
+class GlassProductCard extends HTMLElement {
+  static get observedAttributes() {
+    return ['title', 'subtitle', 'price', 'old-price', 'badge', 'rating', 'image', 'theme', 'cta'];
+  }
+
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+    this._rendered = false;
+    this._favorite = false;
+    this._addedTimer = null;
+  }
+
+  connectedCallback() {
+    if (!this._rendered) {
+      this._render();
+      this._rendered = true;
+    }
+    this._sync();
+  }
+
+  disconnectedCallback() {
+    clearTimeout(this._addedTimer);
+  }
+
+  attributeChangedCallback() {
+    if (this._rendered) this._sync();
+  }
+
+  _render() {
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host {
+          display: block;
+          width: 100%;
+          max-width: 316px;
+          font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+          -webkit-tap-highlight-color: transparent;
+          user-select: none;
+          -webkit-user-select: none;
+        }
+
+        /* ==============================================================
+           CONTENEDOR PRINCIPAL DE LA TARJETA
+           ============================================================== */
+        .card {
+          position: relative;
+          width: 100%;
+          height: 432px;
+          border-radius: 28px;
+          overflow: hidden;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          background: linear-gradient(155deg, #d7dde8 0%, #c9c3bc 50%, #a99f96 100%);
+          box-shadow:
+            0 20px 44px -16px rgba(15, 18, 25, 0.24),
+            0 4px 14px -4px rgba(15, 18, 25, 0.1);
+          transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.42s ease;
+        }
+
+        .card:hover {
+          transform: translateY(-4px);
+          box-shadow:
+            0 28px 54px -16px rgba(15, 18, 25, 0.3),
+            0 8px 20px -6px rgba(15, 18, 25, 0.14);
+        }
+
+        /* Fallback elegante según tema si la imagen no carga */
+        .card[data-theme="warm"] {
+          background: linear-gradient(155deg, #dfd2c3 0%, #c6b097 52%, #9a7f67 100%);
+        }
+        .card[data-theme="dark"] {
+          background: linear-gradient(155deg, #2b303a 0%, #1e222a 55%, #12151a 100%);
+          box-shadow:
+            0 24px 52px -14px rgba(0, 0, 0, 0.62),
+            0 0 0 1px rgba(255, 255, 255, 0.08);
+        }
+
+        /* ==============================================================
+           IMAGEN A SANGRE COMPLETA + ZOOM SUAVE
+           ============================================================== */
+        .photo {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          object-position: center;
+          transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
+          z-index: 0;
+        }
+
+        .photo.is-hidden {
+          opacity: 0;
+        }
+
+        .card:hover .photo {
+          transform: scale(1.06);
+        }
+
+        /* Velos sutiles en bordes superior e inferior para profundidad natural */
+        .scrim {
+          position: absolute;
+          inset: 0;
+          background:
+            linear-gradient(180deg, rgba(0, 0, 0, 0.2) 0%, rgba(0, 0, 0, 0) 26%, rgba(0, 0, 0, 0) 56%, rgba(0, 0, 0, 0.28) 100%);
+          pointer-events: none;
+          z-index: 1;
+        }
+
+        /* ==============================================================
+           FILA SUPERIOR: BADGE Y BOTÓN FAVORITO
+           ============================================================== */
+        .top-bar {
+          position: relative;
+          z-index: 2;
+          padding: 14px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+        }
+
+        .badge {
+          display: inline-flex;
+          align-items: center;
+          padding: 6px 13px;
+          border-radius: 999px;
+          font-size: 11.5px;
+          font-weight: 600;
+          letter-spacing: 0.02em;
+          backdrop-filter: blur(18px) saturate(160%);
+          -webkit-backdrop-filter: blur(18px) saturate(160%);
+          transition: opacity 0.2s ease, background 0.3s ease, color 0.3s ease;
+        }
+
+        .badge.is-empty {
+          opacity: 0;
+          pointer-events: none;
+        }
+
+        .fav-btn {
+          width: 40px;
+          height: 40px;
+          border-radius: 50%;
+          border: none;
+          padding: 0;
+          display: grid;
+          place-items: center;
+          cursor: pointer;
+          outline: none;
+          backdrop-filter: blur(18px) saturate(160%);
+          -webkit-backdrop-filter: blur(18px) saturate(160%);
+          transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.25s ease;
+        }
+
+        .fav-btn:hover {
+          transform: scale(1.07);
+        }
+
+        .fav-btn:active {
+          transform: scale(0.92);
+        }
+
+        .fav-btn:focus-visible {
+          box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
+        }
+
+        .heart-svg {
+          width: 18px;
+          height: 18px;
+          fill: transparent;
+          stroke: currentColor;
+          stroke-width: 1.9;
+          stroke-linecap: round;
+          stroke-linejoin: round;
+          transition: fill 0.25s ease, stroke 0.25s ease, transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .fav-btn.is-active .heart-svg {
+          fill: #e11d48;
+          stroke: #e11d48;
+          transform: scale(1.16);
+        }
+
+        /* ==============================================================
+           PANEL FLOTANTE INFERIOR DE VIDRIO ESMERILADO
+           ============================================================== */
+        .glass-panel {
+          position: relative;
+          z-index: 2;
+          margin: 12px;
+          padding: 16px 17px 15px;
+          border-radius: 22px;
+          backdrop-filter: blur(20px) saturate(165%);
+          -webkit-backdrop-filter: blur(20px) saturate(165%);
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          transition: background 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
+        }
+
+        .meta-row {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          font-size: 12px;
+          font-weight: 500;
+        }
+
+        .subtitle {
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
+        .rating {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          font-weight: 600;
+          flex-shrink: 0;
+        }
+
+        .rating.is-empty {
+          display: none;
+        }
+
+        .star-svg {
+          width: 13px;
+          height: 13px;
+          fill: #eab308;
+          stroke: none;
+        }
+
+        .title {
+          margin: 0;
+          font-size: 17px;
+          font-weight: 600;
+          letter-spacing: -0.015em;
+          line-height: 1.25;
+          display: -webkit-box;
+          -webkit-line-clamp: 2;
+          -webkit-box-orient: vertical;
+          overflow: hidden;
+        }
+
+        .bottom-row {
+          margin-top: 2px;
+          display: flex;
+          align-items: flex-end;
+          justify-content: space-between;
+          gap: 12px;
+        }
+
+        .price-group {
+          display: flex;
+          flex-direction: column;
+          gap: 1px;
+          line-height: 1.15;
+        }
+
+        .old-price {
+          font-size: 11.5px;
+          font-weight: 500;
+          text-decoration: line-through;
+          opacity: 0.58;
+        }
+
+        .old-price.is-empty {
+          display: none;
+        }
+
+        .price {
+          font-size: 19px;
+          font-weight: 700;
+          letter-spacing: -0.02em;
+        }
+
+        /* Botón táctil CTA */
+        .cta-btn {
+          height: 40px;
+          min-width: 102px;
+          padding: 0 16px;
+          border-radius: 13px;
+          border: none;
+          font-family: inherit;
+          font-size: 13px;
+          font-weight: 600;
+          letter-spacing: -0.005em;
+          cursor: pointer;
+          outline: none;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          flex-shrink: 0;
+          transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background 0.25s ease, color 0.25s ease, box-shadow 0.25s ease;
+        }
+
+        .cta-btn:hover {
+          transform: translateY(-1px);
+        }
+
+        .cta-btn:active {
+          transform: scale(0.96);
+        }
+
+        .cta-btn:focus-visible {
+          box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.8);
+        }
+
+        .cta-check {
+          width: 15px;
+          height: 15px;
+          fill: none;
+          stroke: currentColor;
+          stroke-width: 2.5;
+          stroke-linecap: round;
+          stroke-linejoin: round;
+          display: none;
+        }
+
+        .cta-btn.is-added .cta-check {
+          display: inline-block;
+          animation: checkPop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        @keyframes checkPop {
+          0% { transform: scale(0.4); opacity: 0; }
+          100% { transform: scale(1); opacity: 1; }
+        }
+
+        /* ==============================================================
+           TEMA 1: LIGHT (CRISTAL CLARO / FROSTED LIGHT)
+           ============================================================== */
+        .card[data-theme="light"] .badge,
+        .card[data-theme="light"] .fav-btn {
+          background: rgba(255, 255, 255, 0.68);
+          color: #18181b;
+          border: 1px solid rgba(255, 255, 255, 0.72);
+          box-shadow: 0 6px 18px rgba(0, 0, 0, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+        }
+
+        .card[data-theme="light"] .glass-panel {
+          background: rgba(255, 255, 255, 0.68);
+          border: 1px solid rgba(255, 255, 255, 0.72);
+          box-shadow:
+            0 12px 32px rgba(0, 0, 0, 0.14),
+            inset 0 1px 0 rgba(255, 255, 255, 0.9);
+          color: #18181b;
+        }
+
+        .card[data-theme="light"] .subtitle {
+          color: rgba(24, 24, 27, 0.64);
+        }
+
+        .card[data-theme="light"] .cta-btn {
+          background: #18181b;
+          color: #ffffff;
+          box-shadow: 0 6px 16px rgba(24, 24, 27, 0.22);
+        }
+
+        .card[data-theme="light"] .cta-btn:hover {
+          background: #27272a;
+        }
+
+        .card[data-theme="light"] .cta-btn.is-added {
+          background: #15803d;
+          color: #ffffff;
+        }
+
+        /* ==============================================================
+           TEMA 2: WARM (CRISTAL CÁLIDO / ORGÁNICO)
+           ============================================================== */
+        .card[data-theme="warm"] .badge,
+        .card[data-theme="warm"] .fav-btn {
+          background: rgba(250, 244, 235, 0.72);
+          color: #2c1e16;
+          border: 1px solid rgba(255, 250, 242, 0.76);
+          box-shadow: 0 6px 18px rgba(44, 30, 22, 0.12), inset 0 1px 0 rgba(255, 252, 247, 0.88);
+        }
+
+        .card[data-theme="warm"] .glass-panel {
+          background: rgba(250, 244, 235, 0.72);
+          border: 1px solid rgba(255, 250, 242, 0.78);
+          box-shadow:
+            0 12px 32px rgba(44, 30, 22, 0.16),
+            inset 0 1px 0 rgba(255, 253, 248, 0.92);
+          color: #2c1e16;
+        }
+
+        .card[data-theme="warm"] .subtitle {
+          color: rgba(44, 30, 22, 0.66);
+        }
+
+        .card[data-theme="warm"] .cta-btn {
+          background: #6f3e29;
+          color: #fdf9f4;
+          box-shadow: 0 6px 16px rgba(111, 62, 41, 0.28);
+        }
+
+        .card[data-theme="warm"] .cta-btn:hover {
+          background: #5b3220;
+        }
+
+        .card[data-theme="warm"] .cta-btn.is-added {
+          background: #2f6b4b;
+          color: #fdf9f4;
+        }
+
+        /* ==============================================================
+           TEMA 3: DARK (CRISTAL AHUMADO ELEGANTE / DARK MINIMAL)
+           ============================================================== */
+        .card[data-theme="dark"] .badge,
+        .card[data-theme="dark"] .fav-btn {
+          background: rgba(22, 24, 29, 0.62);
+          color: #f8fafc;
+          border: 1px solid rgba(255, 255, 255, 0.15);
+          box-shadow: 0 8px 20px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+        }
+
+        .card[data-theme="dark"] .glass-panel {
+          background: rgba(22, 24, 29, 0.62);
+          border: 1px solid rgba(255, 255, 255, 0.15);
+          box-shadow:
+            0 16px 36px rgba(0, 0, 0, 0.42),
+            inset 0 1px 0 rgba(255, 255, 255, 0.18);
+          color: #f8fafc;
+        }
+
+        .card[data-theme="dark"] .subtitle {
+          color: rgba(248, 250, 252, 0.68);
+        }
+
+        .card[data-theme="dark"] .cta-btn {
+          background: #f5f4f0;
+          color: #14161a;
+          box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+        }
+
+        .card[data-theme="dark"] .cta-btn:hover {
+          background: #ffffff;
+        }
+
+        .card[data-theme="dark"] .cta-btn.is-added {
+          background: #22c55e;
+          color: #052e16;
+        }
+      </style>
+
+      <article class="card" data-theme="light">
+        <img class="photo" alt="" loading="lazy" />
+        <div class="scrim" aria-hidden="true"></div>
+
+        <div class="top-bar">
+          <span class="badge"></span>
+          <button class="fav-btn" type="button" aria-label="Guardar en favoritos" aria-pressed="false">
+            <svg class="heart-svg" viewBox="0 0 24 24">
+              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+            </svg>
+          </button>
+        </div>
+
+        <div class="glass-panel">
+          <div class="meta-row">
+            <span class="subtitle"></span>
+            <span class="rating">
+              <svg class="star-svg" viewBox="0 0 24 24" aria-hidden="true">
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+              </svg>
+              <span class="rating-val"></span>
+            </span>
+          </div>
+
+          <h3 class="title"></h3>
+
+          <div class="bottom-row">
+            <div class="price-group">
+              <span class="old-price"></span>
+              <span class="price"></span>
+            </div>
+            <button class="cta-btn" type="button">
+              <svg class="cta-check" viewBox="0 0 24 24" aria-hidden="true">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+              <span class="cta-text">Añadir</span>
+            </button>
+          </div>
+        </div>
+      </article>
+    `;
+
+    this._card = this.shadowRoot.querySelector('.card');
+    this._photo = this.shadowRoot.querySelector('.photo');
+    this._badge = this.shadowRoot.querySelector('.badge');
+    this._favBtn = this.shadowRoot.querySelector('.fav-btn');
+    this._subtitle = this.shadowRoot.querySelector('.subtitle');
+    this._ratingWrap = this.shadowRoot.querySelector('.rating');
+    this._ratingVal = this.shadowRoot.querySelector('.rating-val');
+    this._title = this.shadowRoot.querySelector('.title');
+    this._oldPrice = this.shadowRoot.querySelector('.old-price');
+    this._price = this.shadowRoot.querySelector('.price');
+    this._ctaBtn = this.shadowRoot.querySelector('.cta-btn');
+    this._ctaText = this.shadowRoot.querySelector('.cta-text');
+
+    // Fallback elegante si la imagen falla al cargar
+    this._photo.addEventListener('error', () => {
+      this._photo.classList.add('is-hidden');
+    });
+    this._photo.addEventListener('load', () => {
+      this._photo.classList.remove('is-hidden');
+    });
+
+    // Evento: favorito
+    this._favBtn.addEventListener('click', () => {
+      this._favorite = !this._favorite;
+      this._favBtn.classList.toggle('is-active', this._favorite);
+      this._favBtn.setAttribute('aria-pressed', String(this._favorite));
+
+      this.dispatchEvent(new CustomEvent('favorite', {
+        detail: {
+          title: this.getAttribute('title') || '',
+          active: this._favorite
+        },
+        bubbles: true,
+        composed: true
+      }));
+    });
+
+    // Evento: añadir al carrito con feedback suave
+    this._ctaBtn.addEventListener('click', () => {
+      this.dispatchEvent(new CustomEvent('add-to-cart', {
+        detail: {
+          title: this.getAttribute('title') || '',
+          price: this.getAttribute('price') || '',
+          subtitle: this.getAttribute('subtitle') || ''
+        },
+        bubbles: true,
+        composed: true
+      }));
+
+      clearTimeout(this._addedTimer);
+      this._ctaBtn.classList.add('is-added');
+      this._ctaText.textContent = 'Añadido';
+
+      this._addedTimer = setTimeout(() => {
+        this._ctaBtn.classList.remove('is-added');
+        this._ctaText.textContent = this.getAttribute('cta') || 'Añadir';
+      }, 1450);
+    });
+  }
+
+  _sync() {
+    const theme = this.getAttribute('theme') || 'light';
+    const validTheme = ['light', 'warm', 'dark'].includes(theme) ? theme : 'light';
+    const title = this.getAttribute('title') || 'Producto';
+    const subtitle = this.getAttribute('subtitle') || '';
+    const price = this.getAttribute('price') || '';
+    const oldPrice = this.getAttribute('old-price') || '';
+    const badge = this.getAttribute('badge') || '';
+    const rating = this.getAttribute('rating') || '';
+    const image = this.getAttribute('image') || '';
+    const cta = this.getAttribute('cta') || 'Añadir';
+
+    this._card.setAttribute('data-theme', validTheme);
+    this._title.textContent = title;
+    this._subtitle.textContent = subtitle;
+    this._price.textContent = price;
+
+    this._oldPrice.textContent = oldPrice;
+    this._oldPrice.classList.toggle('is-empty', !oldPrice);
+
+    this._badge.textContent = badge;
+    this._badge.classList.toggle('is-empty', !badge);
+
+    this._ratingVal.textContent = rating;
+    this._ratingWrap.classList.toggle('is-empty', !rating);
+
+    if (!this._ctaBtn.classList.contains('is-added')) {
+      this._ctaText.textContent = cta;
+    }
+
+    if (image) {
+      if (this._photo.getAttribute('src') !== image) {
+        this._photo.classList.remove('is-hidden');
+        this._photo.setAttribute('src', image);
+      }
+      this._photo.setAttribute('alt', title);
+    } else {
+      this._photo.classList.add('is-hidden');
+    }
+  }
+}
+
+if (!customElements.get('glass-product-card')) {
+  customElements.define('glass-product-card', GlassProductCard);
+}
+})();
