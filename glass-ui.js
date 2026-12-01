@@ -895,7 +895,7 @@
               .btn {
                 position: relative;
                 width: 292px;
-                max-width: 90vw;
+                max-width: 100%;
                 height: 78px;
                 border-radius: 999px;
                 border: 1px solid rgba(255, 255, 255, 0.08);
@@ -1498,7 +1498,7 @@
  * ========================================================================= */
 class GlassProductCard extends HTMLElement {
   static get observedAttributes() {
-    return ['title', 'subtitle', 'price', 'old-price', 'badge', 'rating', 'image', 'theme', 'cta'];
+    return ['name', 'title', 'subtitle', 'price', 'old-price', 'badge', 'rating', 'image', 'theme', 'cta'];
   }
 
   constructor() {
@@ -1510,6 +1510,7 @@ class GlassProductCard extends HTMLElement {
   }
 
   connectedCallback() {
+    this._migrateTitle();
     if (!this._rendered) {
       this._render();
       this._rendered = true;
@@ -1517,11 +1518,23 @@ class GlassProductCard extends HTMLElement {
     this._sync();
   }
 
+  _migrateTitle() {
+    // "title" muestra un tooltip nativo del navegador: se pasa a "name"
+    if (this.hasAttribute('title')) {
+      const t = this.getAttribute('title');
+      this.removeAttribute('title');
+      if (!this.hasAttribute('name')) this.setAttribute('name', t);
+      return true;
+    }
+    return false;
+  }
+
   disconnectedCallback() {
     clearTimeout(this._addedTimer);
   }
 
   attributeChangedCallback() {
+    if (this._migrateTitle()) return;
     if (this._rendered) this._sync();
   }
 
@@ -2020,7 +2033,7 @@ class GlassProductCard extends HTMLElement {
 
       this.dispatchEvent(new CustomEvent('favorite', {
         detail: {
-          title: this.getAttribute('title') || '',
+          title: (this.getAttribute('name') || '') || '',
           active: this._favorite
         },
         bubbles: true,
@@ -2032,7 +2045,7 @@ class GlassProductCard extends HTMLElement {
     this._ctaBtn.addEventListener('click', () => {
       this.dispatchEvent(new CustomEvent('add-to-cart', {
         detail: {
-          title: this.getAttribute('title') || '',
+          title: (this.getAttribute('name') || '') || '',
           price: this.getAttribute('price') || '',
           subtitle: this.getAttribute('subtitle') || ''
         },
@@ -2054,7 +2067,7 @@ class GlassProductCard extends HTMLElement {
   _sync() {
     const theme = this.getAttribute('theme') || 'light';
     const validTheme = ['light', 'warm', 'dark'].includes(theme) ? theme : 'light';
-    const title = this.getAttribute('title') || 'Producto';
+    const title = (this.getAttribute('name') || '') || 'Producto';
     const subtitle = this.getAttribute('subtitle') || '';
     const price = this.getAttribute('price') || '';
     const oldPrice = this.getAttribute('old-price') || '';
@@ -3207,7 +3220,7 @@ class MarketPillNav extends HTMLElement {
           <svg class="tab-svg" viewBox="0 0 24 24" aria-hidden="true">${this._getTabIcon(item.icon, isCurrent)}</svg>
           ${item.notify ? '<span class="notify-dot" aria-hidden="true"></span>' : ''}
         </span>
-        <span class="tab-label">${item.label}</span>
+        <span class="tab-label">${String(item.label).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))}</span>
         <span class="active-dot" aria-hidden="true"></span>
       `;
 
@@ -3654,7 +3667,7 @@ if (!customElements.get('market-pill-nav')) {
         btn.className = `pill ${isCurrent ? 'is-active' : ''}`;
         btn.setAttribute('role', 'tab');
         btn.setAttribute('aria-selected', String(isCurrent));
-        btn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${this._getIcon(cat.icon)}</svg><span>${cat.name}</span>`;
+        btn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${this._getIcon(cat.icon)}</svg><span>${String(cat.name).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))}</span>`;
         btn.addEventListener('click', () => {
           this.setAttribute('active', cat.name);
           this.dispatchEvent(new CustomEvent('category-change', {
@@ -3676,7 +3689,7 @@ if (!customElements.get('market-pill-nav')) {
    * ========================================================================= */
   class ArtisanPopoutCard extends HTMLElement {
     static get observedAttributes() {
-      return ['item-id', 'src', 'fit', 'title', 'rating', 'meta', 'price', 'editable', 'selected'];
+      return ['item-id', 'src', 'fit', 'name', 'title', 'rating', 'meta', 'price', 'editable', 'selected'];
     }
 
     constructor() {
@@ -3687,6 +3700,7 @@ if (!customElements.get('market-pill-nav')) {
     }
 
     connectedCallback() {
+      this._migrateTitle();
       if (!this._rendered) {
         this._render();
         this._rendered = true;
@@ -3695,7 +3709,19 @@ if (!customElements.get('market-pill-nav')) {
     }
 
     attributeChangedCallback() {
+      if (this._migrateTitle()) return;
       if (this._rendered) this._sync();
+    }
+
+    _migrateTitle() {
+      // "title" muestra un tooltip nativo del navegador: se pasa a "name"
+      if (this.hasAttribute('title')) {
+        const t = this.getAttribute('title');
+        this.removeAttribute('title');
+        if (!this.hasAttribute('name')) this.setAttribute('name', t);
+        return true;
+      }
+      return false;
     }
 
     _handleFile(file) {
@@ -4097,6 +4123,17 @@ if (!customElements.get('market-pill-nav')) {
         }));
       });
 
+      this._wrap.addEventListener('keydown', (e) => {
+        if ((e.key === 'Enter' || e.key === ' ') && e.target === this._wrap) {
+          e.preventDefault();
+          this.dispatchEvent(new CustomEvent('card-select', {
+            detail: { id: this.getAttribute('item-id') || '' },
+            bubbles: true,
+            composed: true
+          }));
+        }
+      });
+
       // Botón rápido +
       let confirmTimer = null;
       this._addBtn.addEventListener('click', (e) => {
@@ -4121,7 +4158,7 @@ if (!customElements.get('market-pill-nav')) {
     _sync() {
       const src = this.getAttribute('src') || '';
       const fit = this.getAttribute('fit') === 'cutout' ? 'cutout' : 'circle';
-      const title = this.getAttribute('title') || 'Producto';
+      const title = (this.getAttribute('name') || '') || 'Producto';
       const rating = this.getAttribute('rating') || '4.8';
       const meta = this.getAttribute('meta') || '160 ml';
       const price = parseFloat(this.getAttribute('price')) || 0;

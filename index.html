@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Glass UI — Catálogo Interactivo</title>
-  <script src="./glass-ui.js?v=7" defer></script>
+  <script src="./glass-ui.js?v=8" defer></script>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -100,8 +100,8 @@
 
   <header><h1 style="font-size:20px">División Shop</h1><p>Tarjetas de producto con cristal flotante.</p></header>
   <main class="grid">
-    <section class="card"><h2>theme="light"</h2><glass-product-card theme="light" title="Silla Lounge Nórdica" subtitle="Muebles" price="S/ 489" old-price="S/ 590" badge="-17%" rating="4.8"></glass-product-card></section>
-    <section class="card"><h2>theme="warm"</h2><glass-product-card theme="warm" title="Taza de Cerámica Artesanal" subtitle="Cocina" price="S/ 39" badge="Nuevo" rating="4.6"></glass-product-card></section>
+    <section class="card"><h2>theme="light"</h2><glass-product-card theme="light" name="Silla Lounge Nórdica" subtitle="Muebles" price="S/ 489" old-price="S/ 590" badge="-17%" rating="4.8"></glass-product-card></section>
+    <section class="card"><h2>theme="warm"</h2><glass-product-card theme="warm" name="Taza de Cerámica Artesanal" subtitle="Cocina" price="S/ 39" badge="Nuevo" rating="4.6"></glass-product-card></section>
     <section class="card"><h2>&lt;market-tactile-icon&gt;</h2>
       <div style="display:flex;gap:18px;align-items:center">
         <market-tactile-icon id="mti" housing="light" size="96"></market-tactile-icon>
@@ -109,7 +109,7 @@
       </div>
       <button type="button" onclick="document.getElementById('mti').count++" style="all:unset;cursor:pointer;font-size:12px;color:#ff9c54;border:1px solid rgba(255,255,255,.1);padding:6px 12px;border-radius:999px">+1 producto</button>
     </section>
-    <section class="card"><h2>theme="dark"</h2><glass-product-card theme="dark" title="Auriculares Inalámbricos Pro" subtitle="Audio" price="S/ 699" cta="Comprar"></glass-product-card></section>
+    <section class="card"><h2>theme="dark"</h2><glass-product-card theme="dark" name="Auriculares Inalámbricos Pro" subtitle="Audio" price="S/ 699" cta="Comprar"></glass-product-card></section>
   </main>
 
   <section class="card" style="width:100%;max-width:920px;gap:28px;padding:32px 16px;overflow:hidden">
@@ -126,8 +126,8 @@
       <artisan-search-bar placeholder="Buscar café..."></artisan-search-bar>
       <artisan-category-pills active="Todos"></artisan-category-pills>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px">
-        <artisan-popout-card item-id="c1" title="Cappuccino" rating="4.9" meta="160 ml" price="9.5" editable selected></artisan-popout-card>
-        <artisan-popout-card item-id="c2" title="Latte" rating="4.7" meta="240 ml" price="11" editable></artisan-popout-card>
+        <artisan-popout-card item-id="c1" name="Cappuccino" rating="4.9" meta="160 ml" price="9.5" editable selected></artisan-popout-card>
+        <artisan-popout-card item-id="c2" name="Latte" rating="4.7" meta="240 ml" price="11" editable></artisan-popout-card>
       </div>
     </section>
     <section class="card" style="background:#FAF8F5;align-items:stretch;gap:16px;padding:0 0 20px;overflow:hidden">
